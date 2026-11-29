@@ -160,3 +160,33 @@ Lệnh này sẽ tự động:
 python3 scripts/test_protocol.py --host 127.0.0.1 --port 8001 --password 123456
 ```
 
+---
+
+## 6. Đo đạc Hiệu năng & Kiểm thử Chịu tải (Concurrency & Load Testing)
+
+Dự án cung cấp công cụ benchmark chuyên nghiệp `scripts/load_test.py` nhằm đo đạc khả năng chịu tải, giới hạn kết nối đồng thời và độ trễ phản hồi của thiết bị.
+
+### Khả năng chịu tải của hệ thống:
+- **I/O Multiplexing bằng `poll()`**: Hỗ trợ đồng thời lên tới `256` kết nối Client (`MAX_CLIENTS = 256`, TCP listen backlog `128`).
+- **Phiên xác thực động (LRU Session Management)**: Tự động quản lý tới `256` phiên token, áp dụng cơ chế thu hồi phiên nhàn rỗi lâu nhất (LRU eviction) khi đạt ngưỡng.
+- **Bảo vệ chống nghẽn Socket Timeout**: Tự động áp dụng `SO_RCVTIMEO` (5s) nhằm giải phóng các socket treo/slowloris.
+- **Giám sát tải thời gian thực**: Hỗ trợ lệnh `GET_METRICS|<token>` cho phép trích xuất số kết nối cao điểm, tổng requests đã phục vụ và số kết nối bị từ chối do quá tải.
+
+### Chạy benchmark chịu tải với Makefile
+```bash
+make bench
+```
+Mặc định khởi chạy 30 workers đồng thời thực hiện 300 requests hỗn hợp (`mixed`: AUTH, GET_INFO, SET_POWER, GET_METRICS) và xuất biểu đồ phân bố độ trễ (Latency Distribution Histogram).
+
+### Chạy benchmark tùy chỉnh với script Python
+```bash
+# Kiểm thử với 50 client đồng thời, 500 requests
+python3 scripts/load_test.py --spawn-device -c 50 -n 500
+
+# Kiểm thử kịch bản chuyên đọc (Read-heavy) với 100 client
+python3 scripts/load_test.py --spawn-device -c 100 -n 1000 --scenario read
+
+# Kiểm thử trên thiết bị đang chạy và xuất kết quả ra file JSON
+python3 scripts/load_test.py --host 127.0.0.1 --port 8001 -c 30 -n 300 --json-out report.json
+```
+

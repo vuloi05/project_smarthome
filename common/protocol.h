@@ -33,6 +33,10 @@
  *      -> Thành công: 100|INFO|<id>|<type>|<name>|<power>|<watt>|<fan_speed>|
  *                     <ac_mode>|<ac_temp>|<timer_rem>|<timer_act>|
  *                     <day_sec>|<month_sec>|<year_sec>|<total_wh>
+ *
+ *    - Thống kê tải : GET_METRICS|<token>
+ *      -> Thành công: 100|METRICS|<total_conn>|<active_conn>|<peak_conn>|
+ *                     <total_req>|<rejected_conn>|<uptime_sec>
  * ========================================================================= */
 
 #define DISCOVERY_UDP_PORT 9999

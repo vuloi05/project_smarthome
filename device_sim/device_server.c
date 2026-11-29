@@ -14,8 +14,8 @@
 #include "../common/protocol.h"
 #include "../common/net_utils.h"
 
-#define MAX_CLIENTS   64
-#define MAX_SESSIONS  64
+#define MAX_CLIENTS   256
+#define MAX_SESSIONS  256
 
 static volatile sig_atomic_t g_running = 1;
 
@@ -35,11 +35,24 @@ static int parse_strict_int(const char *str, int *out) {
     return 1;
 }
 
-/* Cấu trúc lưu phiên xác thực: gắn Token với App ID */
+/* Thống kê đo lường tải và hiệu năng phục vụ của server */
 typedef struct {
-    int  active;
-    char app_id[ID_LEN];
-    char token[TOKEN_LEN];
+    long   total_connections;
+    long   active_connections;
+    long   peak_connections;
+    long   total_requests;
+    long   rejected_connections;
+    time_t start_time;
+} ServerLoadStats;
+
+static ServerLoadStats g_stats;
+
+/* Cấu trúc lưu phiên xác thực: gắn Token với App ID và thời điểm hoạt động gần nhất (LRU eviction) */
+typedef struct {
+    int    active;
+    char   app_id[ID_LEN];
+    char   token[TOKEN_LEN];
+    time_t last_active_ts;
 } AuthSession;
 
 /* Cấu trúc trạng thái của Thiết bị điện */
@@ -167,32 +180,45 @@ void update_device_metrics(void) {
     g_dev.last_update_ts = now;
 }
 
-/* Tạo hoặc cập nhật Token gắn với App ID */
+/* Tạo hoặc cập nhật Token gắn với App ID (áp dụng cơ chế LRU Eviction khi đầy sessions) */
 const char* create_session_token(const char *app_id) {
     int free_slot = -1;
+    int oldest_slot = 0;
+    time_t oldest_ts = 0x7FFFFFFF;
+    time_t now = time(NULL);
+
     for (int i = 0; i < MAX_SESSIONS; i++) {
-        if (g_dev.sessions[i].active && strcmp(g_dev.sessions[i].app_id, app_id) == 0) {
-            generate_random_hex(g_dev.sessions[i].token, 16);
-            return g_dev.sessions[i].token;
-        }
-        if (!g_dev.sessions[i].active && free_slot == -1) {
+        if (g_dev.sessions[i].active) {
+            if (strcmp(g_dev.sessions[i].app_id, app_id) == 0) {
+                generate_random_hex(g_dev.sessions[i].token, 16);
+                g_dev.sessions[i].last_active_ts = now;
+                return g_dev.sessions[i].token;
+            }
+            if (g_dev.sessions[i].last_active_ts < oldest_ts) {
+                oldest_ts = g_dev.sessions[i].last_active_ts;
+                oldest_slot = i;
+            }
+        } else if (free_slot == -1) {
             free_slot = i;
         }
     }
 
-    if (free_slot == -1) free_slot = 0; /* Ghi đè slot đầu nếu đầy */
-    g_dev.sessions[free_slot].active = 1;
-    strncpy(g_dev.sessions[free_slot].app_id, app_id, ID_LEN - 1);
-    g_dev.sessions[free_slot].app_id[ID_LEN - 1] = '\0';
-    generate_random_hex(g_dev.sessions[free_slot].token, 16);
-    return g_dev.sessions[free_slot].token;
+    /* Nếu hết slot, thay thế phiên nhàn rỗi lâu nhất (LRU eviction) */
+    int target_slot = (free_slot != -1) ? free_slot : oldest_slot;
+    g_dev.sessions[target_slot].active = 1;
+    strncpy(g_dev.sessions[target_slot].app_id, app_id, ID_LEN - 1);
+    g_dev.sessions[target_slot].app_id[ID_LEN - 1] = '\0';
+    generate_random_hex(g_dev.sessions[target_slot].token, 16);
+    g_dev.sessions[target_slot].last_active_ts = now;
+    return g_dev.sessions[target_slot].token;
 }
 
-/* Kiểm tra tính hợp lệ của Token */
+/* Kiểm tra tính hợp lệ của Token và cập nhật thời gian hoạt động gần nhất */
 const char* verify_token(const char *token) {
     if (token == NULL || strlen(token) == 0) return NULL;
     for (int i = 0; i < MAX_SESSIONS; i++) {
         if (g_dev.sessions[i].active && strcmp(g_dev.sessions[i].token, token) == 0) {
+            g_dev.sessions[i].last_active_ts = time(NULL);
             return g_dev.sessions[i].app_id;
         }
     }
@@ -230,6 +256,7 @@ void handle_udp_discovery(int udp_fd) {
 void handle_client_command(int client_fd, char *line) {
     /* Luôn cập nhật điện năng và thời gian trước khi xử lý lệnh mới */
     update_device_metrics();
+    g_stats.total_requests++;
 
     char cmd_copy[MAX_LINE_LEN];
     strncpy(cmd_copy, line, sizeof(cmd_copy) - 1);
@@ -396,6 +423,20 @@ void handle_client_command(int client_fd, char *line) {
         send_line(client_fd, resp);
         write_log(g_dev.log_file, "[INFO] AppID=%s truy van thong tin chi tiet thiet bi", app_id);
     }
+    /* 8. Lệnh Truy vấn Thống kê Tải & Hiệu năng: GET_METRICS|<token> */
+    else if (strcmp(cmd, "GET_METRICS") == 0) {
+        time_t uptime = time(NULL) - g_stats.start_time;
+        snprintf(resp, sizeof(resp),
+                 "%d|METRICS|%ld|%ld|%ld|%ld|%ld|%ld",
+                 STATUS_OK,
+                 g_stats.total_connections,
+                 g_stats.active_connections,
+                 g_stats.peak_connections,
+                 g_stats.total_requests,
+                 g_stats.rejected_connections,
+                 (long)uptime);
+        send_line(client_fd, resp);
+    }
     else {
         snprintf(resp, sizeof(resp), "%d|UNKNOWN_CMD", ERR_UNKNOWN_CMD);
         send_line(client_fd, resp);
@@ -409,6 +450,9 @@ void remove_poll_client(struct pollfd *fds, nfds_t *nfds, int index) {
         fds[index] = fds[*nfds - 1];
     }
     (*nfds)--;
+    if (g_stats.active_connections > 0) {
+        g_stats.active_connections--;
+    }
 }
 
 int main(int argc, char *argv[]) {
@@ -477,7 +521,7 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    if (listen(tcp_listener, 10) < 0) {
+    if (listen(tcp_listener, 128) < 0) {
         perror("listen() failed");
         close(udp_fd);
         close(tcp_listener);
@@ -498,9 +542,11 @@ int main(int argc, char *argv[]) {
     signal(SIGTERM, handle_shutdown_signal);
     signal(SIGPIPE, SIG_IGN);
 
+    g_stats.start_time = time(NULL);
+
     write_log_level(g_dev.log_file, LOG_LEVEL_INFO,
-                    "Thiet bi san sang! UDP Discovery Port=%d, TCP Control Port=%d",
-                    DISCOVERY_UDP_PORT, g_dev.tcp_port);
+                    "Thiet bi san sang! UDP Discovery Port=%d, TCP Control Port=%d (MAX_CLIENTS=%d)",
+                    DISCOVERY_UDP_PORT, g_dev.tcp_port, MAX_CLIENTS);
 
     /* Vòng lặp chính thăm dò sự kiện với chu kỳ timeout = 1000ms (1 giây) */
     while (g_running) {
@@ -530,13 +576,30 @@ int main(int argc, char *argv[]) {
             socklen_t cli_len = sizeof(cli_addr);
             int client_fd = accept(tcp_listener, (struct sockaddr *)&cli_addr, &cli_len);
             if (client_fd >= 0) {
+                g_stats.total_connections++;
                 if (nfds < MAX_CLIENTS + 2) {
+                    /* Cài đặt socket receive timeout để giải phóng kết nối treo/slowloris */
+                    struct timeval tv;
+                    tv.tv_sec = 5;
+                    tv.tv_usec = 0;
+                    setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
+
                     fds[nfds].fd     = client_fd;
                     fds[nfds].events = POLLIN;
                     nfds++;
-                    write_log(g_dev.log_file, "[CONNECT] Client moi ket noi tu %s:%d (fd=%d)",
-                              inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port), client_fd);
+
+                    g_stats.active_connections++;
+                    if (g_stats.active_connections > g_stats.peak_connections) {
+                        g_stats.peak_connections = g_stats.active_connections;
+                    }
+
+                    write_log(g_dev.log_file, "[CONNECT] Client moi ket noi tu %s:%d (fd=%d, active=%ld)",
+                              inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port), client_fd, g_stats.active_connections);
                 } else {
+                    g_stats.rejected_connections++;
+                    write_log_level(g_dev.log_file, LOG_LEVEL_WARN,
+                                    "[OVERLOAD] Tu choi ket noi tu %s:%d: Vuot nguong MAX_CLIENTS (%d)!",
+                                    inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port), MAX_CLIENTS);
                     close(client_fd);
                 }
             }
@@ -559,7 +622,10 @@ int main(int argc, char *argv[]) {
     }
 
     write_log_level(g_dev.log_file, LOG_LEVEL_INFO,
-                    "[SHUTDOWN] Nhan tin hieu dung he thong, dang dong cac ket noi...");
+                    "[SHUTDOWN] Nhan tin hieu dung he thong, dang dong cac ket noi... "
+                    "(Tong ket noi: %ld, Cao diem: %ld, Requests: %ld, Tu choi: %ld)",
+                    g_stats.total_connections, g_stats.peak_connections,
+                    g_stats.total_requests, g_stats.rejected_connections);
     for (int i = 2; i < (int)nfds; i++) {
         close(fds[i].fd);
     }

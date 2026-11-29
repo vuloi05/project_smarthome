@@ -24,7 +24,12 @@ $(BIN_DIR)/web_dashboard: $(WEB_SRC) $(COMMON_SRC) | $(BIN_DIR)
 test: all
 	python3 scripts/test_protocol.py --spawn-device
 
+bench: all
+	python3 scripts/load_test.py --spawn-device -c 30 -n 300
+
+load-test: bench
+
 clean:
 	rm -rf $(BIN_DIR) device_sim/device_server *.log client_data.db
 
-.PHONY: all clean test
+.PHONY: all clean test bench load-test

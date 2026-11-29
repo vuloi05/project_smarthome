@@ -32,3 +32,7 @@ jobs:
       - name: Run Automated Protocol Test Suite
         run: |
           python3 scripts/test_protocol.py --spawn-device
+
+      - name: Run Concurrency & Load Benchmark
+        run: |
+          make bench
