@@ -674,7 +674,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    if (listen(server_fd, 16) < 0) {
+    if (listen(server_fd, 64) < 0) {
         perror("listen() failed");
         close(server_fd);
         return EXIT_FAILURE;
@@ -693,6 +693,12 @@ int main(int argc, char *argv[]) {
         socklen_t client_len = sizeof(client_addr);
         int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &client_len);
         if (client_fd < 0) continue;
+
+        /* Giới hạn timeout 3s để tránh connection treo giữ blocking */
+        struct timeval tv;
+        tv.tv_sec = 3;
+        tv.tv_usec = 0;
+        setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
 
         handle_http_client(client_fd);
         close(client_fd);
