@@ -25,17 +25,25 @@ $(BIN_DIR)/web_dashboard: $(WEB_SRC) $(COMMON_SRC) | $(BIN_DIR)
 $(BIN_DIR)/test_net_utils: tests/test_net_utils.c $(COMMON_SRC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) tests/test_net_utils.c $(COMMON_SRC) -o $(BIN_DIR)/test_net_utils -lm
 
-unit-test: $(BIN_DIR)/test_net_utils
-	./$(BIN_DIR)/test_net_utils
+$(BIN_DIR)/test_home_manager: tests/test_home_manager.c client_app/home_manager.c $(COMMON_SRC) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -Iclient_app tests/test_home_manager.c client_app/home_manager.c $(COMMON_SRC) -o $(BIN_DIR)/test_home_manager
 
-coverage: $(COMMON_SRC) tests/test_net_utils.c | $(BIN_DIR)
+unit-test: $(BIN_DIR)/test_net_utils $(BIN_DIR)/test_home_manager
+	./$(BIN_DIR)/test_net_utils
+	./$(BIN_DIR)/test_home_manager
+
+coverage: $(COMMON_SRC) client_app/home_manager.c tests/test_net_utils.c tests/test_home_manager.c | $(BIN_DIR)
 	mkdir -p $(COV_DIR)
 	rm -f $(COV_DIR)/*.gcno $(COV_DIR)/*.gcda $(COV_DIR)/*.gcov *.gcov
 	$(CC) $(CFLAGS) --coverage -c $(COMMON_SRC) -o $(COV_DIR)/net_utils.o
+	$(CC) $(CFLAGS) --coverage -c client_app/home_manager.c -o $(COV_DIR)/home_manager.o
 	$(CC) $(CFLAGS) --coverage -c tests/test_net_utils.c -o $(COV_DIR)/test_net_utils.o
+	$(CC) $(CFLAGS) -Iclient_app --coverage -c tests/test_home_manager.c -o $(COV_DIR)/test_home_manager.o
 	$(CC) $(CFLAGS) --coverage $(COV_DIR)/net_utils.o $(COV_DIR)/test_net_utils.o -o $(COV_DIR)/test_net_utils_cov -lm
+	$(CC) $(CFLAGS) --coverage $(COV_DIR)/home_manager.o $(COV_DIR)/net_utils.o $(COV_DIR)/test_home_manager.o -o $(COV_DIR)/test_home_manager_cov
 	./$(COV_DIR)/test_net_utils_cov
-	gcov -o $(COV_DIR) $(COMMON_SRC)
+	./$(COV_DIR)/test_home_manager_cov
+	gcov -o $(COV_DIR) $(COMMON_SRC) client_app/home_manager.c
 	mv -f *.gcov $(COV_DIR)/
 
 test: all
