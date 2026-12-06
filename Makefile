@@ -1,6 +1,7 @@
 CC      = gcc
 CFLAGS  = -Wall -Wextra -g -Icommon
 BIN_DIR = bin
+COV_DIR = $(BIN_DIR)/cov
 
 COMMON_SRC = common/net_utils.c
 DEVICE_SRC = device_sim/device_server.c
@@ -21,6 +22,22 @@ $(BIN_DIR)/user_client: $(CLIENT_SRC) $(COMMON_SRC) | $(BIN_DIR)
 $(BIN_DIR)/web_dashboard: $(WEB_SRC) $(COMMON_SRC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(WEB_SRC) $(COMMON_SRC) -o $(BIN_DIR)/web_dashboard
 
+$(BIN_DIR)/test_net_utils: tests/test_net_utils.c $(COMMON_SRC) | $(BIN_DIR)
+	$(CC) $(CFLAGS) tests/test_net_utils.c $(COMMON_SRC) -o $(BIN_DIR)/test_net_utils -lm
+
+unit-test: $(BIN_DIR)/test_net_utils
+	./$(BIN_DIR)/test_net_utils
+
+coverage: $(COMMON_SRC) tests/test_net_utils.c | $(BIN_DIR)
+	mkdir -p $(COV_DIR)
+	rm -f $(COV_DIR)/*.gcno $(COV_DIR)/*.gcda $(COV_DIR)/*.gcov *.gcov
+	$(CC) $(CFLAGS) --coverage -c $(COMMON_SRC) -o $(COV_DIR)/net_utils.o
+	$(CC) $(CFLAGS) --coverage -c tests/test_net_utils.c -o $(COV_DIR)/test_net_utils.o
+	$(CC) $(CFLAGS) --coverage $(COV_DIR)/net_utils.o $(COV_DIR)/test_net_utils.o -o $(COV_DIR)/test_net_utils_cov -lm
+	./$(COV_DIR)/test_net_utils_cov
+	gcov -o $(COV_DIR) $(COMMON_SRC)
+	mv -f *.gcov $(COV_DIR)/
+
 test: all
 	python3 scripts/test_protocol.py --spawn-device
 
@@ -30,6 +47,6 @@ bench: all
 load-test: bench
 
 clean:
-	rm -rf $(BIN_DIR) device_sim/device_server *.log client_data.db
+	rm -rf $(BIN_DIR) device_sim/device_server *.log client_data.db *.gcda *.gcno *.gcov
 
-.PHONY: all clean test bench load-test
+.PHONY: all clean test bench load-test unit-test coverage

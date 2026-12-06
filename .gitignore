@@ -4,3 +4,6 @@ bin/
 client_data.db
 esp32_firmware/.pio/
 esp32_firmware/.vscode/
+*.gcda
+*.gcno
+*.gcov
