@@ -18,6 +18,7 @@ ERR_WRONG_PASSWORD = "201"
 ERR_WRONG_OLD_PASSWORD = "202"
 ERR_UNAUTHORIZED = "203"
 ERR_INVALID_PARAM = "204"
+ERR_UNKNOWN_CMD = "205"
 
 class Colors:
     GREEN = "\033[92m"
@@ -54,13 +55,17 @@ class SmartHomeTester:
         if test_udp:
             self.test_udp_discovery()
 
+        self.test_tcp_ping()
         self.test_tcp_wrong_password()
         self.test_tcp_valid_auth()
         self.test_tcp_unauthorized_access()
         self.test_tcp_set_power()
         self.test_tcp_get_info()
+        self.test_tcp_get_metrics()
         self.test_tcp_timer()
+        self.test_tcp_passwd()
         self.test_tcp_invalid_param()
+        self.test_tcp_unknown_cmd()
 
         print(f"\n{Colors.BOLD}=== KẾT QUẢ KIỂM THỬ ==={Colors.RESET}")
         print(f"Tổng số test: {self.passed + self.failed}")
@@ -251,6 +256,84 @@ class SmartHomeTester:
                 self.passed += 1
             else:
                 log_fail(test_name, f"Kỳ vọng 204|INVALID_PARAM nhưng nhận: '{resp}'")
+                self.failed += 1
+        except Exception as e:
+            log_fail(test_name, str(e))
+            self.failed += 1
+
+    def test_tcp_ping(self):
+        test_name = "TCP Healthcheck (PING -> 100|PONG)"
+        try:
+            resp, latency = self.send_tcp_msg("PING")
+            parts = resp.split("|")
+            if len(parts) >= 4 and parts[0] == STATUS_OK and parts[1] == "PONG":
+                log_pass(f"{test_name} [Device={parts[2]}, Uptime={parts[3]}s]", latency)
+                self.passed += 1
+            else:
+                log_fail(test_name, f"Phản hồi PING không hợp lệ: '{resp}'")
+                self.failed += 1
+        except Exception as e:
+            log_fail(test_name, str(e))
+            self.failed += 1
+
+    def test_tcp_get_metrics(self):
+        test_name = "TCP Truy vấn thống kê tải (GET_METRICS)"
+        if not self.token:
+            log_fail(test_name, "Bỏ qua do chưa có Token hợp lệ")
+            self.failed += 1
+            return
+
+        try:
+            resp, latency = self.send_tcp_msg(f"GET_METRICS|{self.token}")
+            parts = resp.split("|")
+            if len(parts) >= 8 and parts[0] == STATUS_OK and parts[1] == "METRICS":
+                log_pass(f"{test_name} [TotalReq={parts[5]}, PeakConn={parts[4]}]", latency)
+                self.passed += 1
+            else:
+                log_fail(test_name, f"Phản hồi GET_METRICS không hợp lệ: '{resp}'")
+                self.failed += 1
+        except Exception as e:
+            log_fail(test_name, str(e))
+            self.failed += 1
+
+    def test_tcp_passwd(self):
+        test_name = "TCP Đổi mật khẩu (PASSWD sai mk cũ -> 202, hợp lệ -> 100)"
+        if not self.token:
+            log_fail(test_name, "Bỏ qua do chưa có Token hợp lệ")
+            self.failed += 1
+            return
+
+        try:
+            resp_wrong, lat1 = self.send_tcp_msg(f"PASSWD|{self.token}|WRONG_OLD|newpass123")
+            resp_ok, lat2 = self.send_tcp_msg(f"PASSWD|{self.token}|{self.password}|newpass123")
+            resp_revert, lat3 = self.send_tcp_msg(f"PASSWD|{self.token}|newpass123|{self.password}")
+
+            if (resp_wrong.startswith(f"{ERR_WRONG_OLD_PASSWORD}|WRONG_OLD_PASSWORD")
+                    and resp_ok.startswith(f"{STATUS_OK}|PASSWD_OK")
+                    and resp_revert.startswith(f"{STATUS_OK}|PASSWD_OK")):
+                log_pass(test_name, (lat1 + lat2 + lat3) / 3)
+                self.passed += 1
+            else:
+                log_fail(test_name, f"PASSWD thất bại: wrong='{resp_wrong}', ok='{resp_ok}', revert='{resp_revert}'")
+                self.failed += 1
+        except Exception as e:
+            log_fail(test_name, str(e))
+            self.failed += 1
+
+    def test_tcp_unknown_cmd(self):
+        test_name = "TCP Lệnh không tồn tại (kỳ vọng mã 205 UNKNOWN_CMD)"
+        if not self.token:
+            log_fail(test_name, "Bỏ qua do chưa có Token hợp lệ")
+            self.failed += 1
+            return
+
+        try:
+            resp, latency = self.send_tcp_msg(f"DO_SOMETHING_UNKNOWN|{self.token}")
+            if resp.startswith(f"{ERR_UNKNOWN_CMD}|UNKNOWN_CMD"):
+                log_pass(test_name, latency)
+                self.passed += 1
+            else:
+                log_fail(test_name, f"Kỳ vọng 205|UNKNOWN_CMD nhưng nhận: '{resp}'")
                 self.failed += 1
         except Exception as e:
             log_fail(test_name, str(e))

@@ -268,6 +268,15 @@ void handle_client_command(int client_fd, char *line) {
 
     char resp[MAX_LINE_LEN];
 
+    /* 0. Lệnh Kiểm tra kết nối (Healthcheck): PING */
+    if (strcmp(cmd, "PING") == 0) {
+        time_t uptime = time(NULL) - g_stats.start_time;
+        snprintf(resp, sizeof(resp), "%d|PONG|%s|%ld",
+                 STATUS_OK, g_dev.id, (long)uptime);
+        send_line(client_fd, resp);
+        return;
+    }
+
     /* 1. Lệnh Xác thực: AUTH|<app_id>|<password> */
     if (strcmp(cmd, "AUTH") == 0) {
         char *app_id = strtok_r(NULL, "|", &saveptr);
