@@ -37,6 +37,9 @@
  *    - Thống kê tải : GET_METRICS|<token>
  *      -> Thành công: 100|METRICS|<total_conn>|<active_conn>|<peak_conn>|
  *                     <total_req>|<rejected_conn>|<uptime_sec>
+ *
+ *    - Kiểm tra kết nối: PING
+ *      -> Thành công: 100|PONG|<dev_id>|<uptime_sec>
  * ========================================================================= */
 
 #define DISCOVERY_UDP_PORT 9999
