@@ -8,69 +8,22 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <poll.h>
+#include <signal.h>
 
 #include "../common/protocol.h"
 #include "../common/net_utils.h"
 #include "home_manager.h"
+#include "web_utils.h"
 
 #define DB_FILE          "client_data.db"
 #define DEFAULT_WEB_PORT 8080
 
+static volatile sig_atomic_t g_running = 1;
 static UserAppData g_app;
 
-/* ==================== HÀM TIỆN ÍCH URL & JSON ==================== */
-
-/* Giải mã chuỗi URL-encoded (%20, +, ...) */
-void url_decode(char *dst, const char *src, size_t dst_size) {
-    size_t di = 0;
-    for (size_t si = 0; src[si] != '\0' && di + 1 < dst_size; si++) {
-        if (src[si] == '+') {
-            dst[di++] = ' ';
-        } else if (src[si] == '%' && isxdigit((unsigned char)src[si + 1]) && isxdigit((unsigned char)src[si + 2])) {
-            char hex[3] = { src[si + 1], src[si + 2], '\0' };
-            dst[di++] = (char)strtol(hex, NULL, 16);
-            si += 2;
-        } else {
-            dst[di++] = src[si];
-        }
-    }
-    dst[di] = '\0';
-}
-
-/* Lấy giá trị tham số từ query string (vd: "id=L01&pass=123456") */
-int get_query_param(const char *query, const char *key, char *out, size_t out_size) {
-    out[0] = '\0';
-    if (!query || !key) return 0;
-
-    char buf[1024];
-    strncpy(buf, query, sizeof(buf) - 1);
-    buf[sizeof(buf) - 1] = '\0';
-
-    size_t key_len = strlen(key);
-    char *saveptr = NULL;
-    char *pair = strtok_r(buf, "&", &saveptr);
-    while (pair) {
-        if (strncmp(pair, key, key_len) == 0 && pair[key_len] == '=') {
-            url_decode(out, pair + key_len + 1, out_size);
-            return 1;
-        }
-        pair = strtok_r(NULL, "&", &saveptr);
-    }
-    return 0;
-}
-
-/* Thoát ký tự đặc biệt cho chuỗi JSON */
-void json_escape(const char *src, char *dst, size_t dst_size) {
-    size_t di = 0;
-    for (size_t si = 0; src && src[si] != '\0' && di + 2 < dst_size; si++) {
-        if (src[si] == '"' || src[si] == '\\') {
-            dst[di++] = '\\';
-            dst[di++] = src[si];
-        } else if ((unsigned char)src[si] >= 32) {
-            dst[di++] = src[si];
-        }
-    }
-    dst[di] = '\0';
+static void handle_shutdown_signal(int sig) {
+    (void)sig;
+    g_running = 0;
 }
 
 /* ==================== GIAO TIẾP TCP/UDP VỚI THIẾT BỊ ==================== */
@@ -270,57 +223,45 @@ static const char *DASHBOARD_HTML =
 
 /* ==================== CÁC HÀM XỬ LÝ API HTTP ==================== */
 
-void send_http_response(int client_fd, const char *content_type, const char *body) {
-    char header[512];
-    size_t body_len = strlen(body);
-    int hlen = snprintf(header, sizeof(header),
-        "HTTP/1.1 200 OK\r\n"
-        "Content-Type: %s; charset=utf-8\r\n"
-        "Content-Length: %zu\r\n"
-        "Access-Control-Allow-Origin: *\r\n"
-        "Connection: close\r\n\r\n",
-        content_type, body_len);
-    send(client_fd, header, hlen, 0);
-    send(client_fd, body, body_len, 0);
-}
-
 void handle_api_state(int client_fd) {
     home_load(&g_app, DB_FILE);
 
-    char *json = malloc(65536);
+    const size_t json_cap = 65536;
+    char *json = malloc(json_cap);
     if (!json) return;
-    int offset = 0;
+    size_t offset = 0;
+    char chunk[1024];
 
-    offset += snprintf(json + offset, 65536 - offset,
-                       "{\"app_id\":\"%s\",\"houses\":[", g_app.app_id);
+    snprintf(chunk, sizeof(chunk), "{\"app_id\":\"%s\",\"houses\":[", g_app.app_id);
+    safe_append_str(json, json_cap, &offset, chunk);
 
     int first = 1;
     for (int i = 0; i < MAX_HOUSES; i++) {
         if (g_app.houses[i].used) {
             char ename[128];
             json_escape(g_app.houses[i].name, ename, sizeof(ename));
-            offset += snprintf(json + offset, 65536 - offset,
-                               "%s{\"house_id\":%d,\"name\":\"%s\"}",
-                               first ? "" : ",", g_app.houses[i].house_id, ename);
+            snprintf(chunk, sizeof(chunk), "%s{\"house_id\":%d,\"name\":\"%s\"}",
+                     first ? "" : ",", g_app.houses[i].house_id, ename);
+            safe_append_str(json, json_cap, &offset, chunk);
             first = 0;
         }
     }
 
-    offset += snprintf(json + offset, 65536 - offset, "],\"rooms\":[");
+    safe_append_str(json, json_cap, &offset, "],\"rooms\":[");
     first = 1;
     for (int i = 0; i < MAX_ROOMS; i++) {
         if (g_app.rooms[i].used) {
             char ename[128];
             json_escape(g_app.rooms[i].name, ename, sizeof(ename));
-            offset += snprintf(json + offset, 65536 - offset,
-                               "%s{\"room_id\":%d,\"house_id\":%d,\"name\":\"%s\"}",
-                               first ? "" : ",", g_app.rooms[i].room_id,
-                               g_app.rooms[i].house_id, ename);
+            snprintf(chunk, sizeof(chunk), "%s{\"room_id\":%d,\"house_id\":%d,\"name\":\"%s\"}",
+                     first ? "" : ",", g_app.rooms[i].room_id,
+                     g_app.rooms[i].house_id, ename);
+            safe_append_str(json, json_cap, &offset, chunk);
             first = 0;
         }
     }
 
-    offset += snprintf(json + offset, 65536 - offset, "],\"devices\":[");
+    safe_append_str(json, json_cap, &offset, "],\"devices\":[");
     first = 1;
     for (int i = 0; i < MAX_USER_DEVICES; i++) {
         if (!g_app.devices[i].used) continue;
@@ -371,7 +312,7 @@ void handle_api_state(int client_fd) {
 
         char ename[128];
         json_escape(d->name, ename, sizeof(ename));
-        offset += snprintf(json + offset, 65536 - offset,
+        snprintf(chunk, sizeof(chunk),
             "%s{\"dev_id\":\"%s\",\"room_id\":%d,\"type\":\"%s\",\"name\":\"%s\","
             "\"ip\":\"%s\",\"tcp_port\":%d,\"authenticated\":%s,\"online\":%s,"
             "\"power\":\"%s\",\"watt\":%.2f,\"fan_speed\":%d,\"ac_mode\":\"%s\","
@@ -382,10 +323,11 @@ void handle_api_state(int client_fd) {
             d->ip, d->tcp_port, auth ? "true" : "false", online ? "true" : "false",
             power, watt, fan_speed, ac_mode, ac_temp, timer_rem, timer_act,
             day_sec, month_sec, year_sec, total_wh);
+        safe_append_str(json, json_cap, &offset, chunk);
         first = 0;
     }
 
-    offset += snprintf(json + offset, 65536 - offset, "]}");
+    safe_append_str(json, json_cap, &offset, "]}");
     send_http_response(client_fd, "application/json", json);
     free(json);
 }
@@ -467,16 +409,18 @@ void handle_api_scan(int client_fd, const char *query) {
     close(udp_sock);
 
     char json[8192];
-    int offset = snprintf(json, sizeof(json), "{\"devices\":[");
+    size_t offset = 0;
+    safe_append_str(json, sizeof(json), &offset, "{\"devices\":[");
     for (int i = 0; i < found_count; i++) {
-        char ename[128];
+        char ename[128], item[512];
         json_escape(found[i].name, ename, sizeof(ename));
-        offset += snprintf(json + offset, sizeof(json) - offset,
+        snprintf(item, sizeof(item),
             "%s{\"dev_id\":\"%s\",\"type\":\"%s\",\"name\":\"%s\",\"ip\":\"%s\",\"tcp_port\":%d}",
             (i == 0) ? "" : ",", found[i].dev_id, device_type_to_str(found[i].type),
             ename, found[i].ip, found[i].tcp_port);
+        safe_append_str(json, sizeof(json), &offset, item);
     }
-    snprintf(json + offset, sizeof(json) - offset, "]}");
+    safe_append_str(json, sizeof(json), &offset, "]}");
     send_http_response(client_fd, "application/json", json);
 }
 
@@ -488,15 +432,9 @@ void handle_http_client(int client_fd) {
     if (n <= 0) return;
     req[n] = '\0';
 
-    char method[16] = {0}, uri[1024] = {0};
-    if (sscanf(req, "%15s %1023s", method, uri) != 2) return;
-
-    char *query = strchr(uri, '?');
-    if (query) {
-        *query = '\0';
-        query++;
-    } else {
-        query = "";
+    char method[16] = {0}, uri[1024] = {0}, query[1024] = {0};
+    if (!parse_http_request_line(req, method, sizeof(method), uri, sizeof(uri), query, sizeof(query))) {
+        return;
     }
 
     if (strcmp(uri, "/") == 0) {
@@ -620,17 +558,11 @@ void handle_http_client(int client_fd) {
             return;
         }
         /* Tách tên lệnh đầu và ghép token vào giữa: vd SET_POWER|ON -> SET_POWER|<token>|ON */
-        char *bar = strchr(raw_cmd, '|');
-        if (!bar) {
+        char full_cmd[256], resp[MAX_LINE_LEN];
+        if (!build_device_command_with_token(raw_cmd, d->token, full_cmd, sizeof(full_cmd))) {
             send_http_response(client_fd, "application/json", "{\"ok\":false,\"msg\":\"Lệnh không hợp lệ!\"}");
             return;
         }
-        *bar = '\0';
-        const char *cmd_name = raw_cmd;
-        const char *cmd_args = bar + 1;
-
-        char full_cmd[256], resp[MAX_LINE_LEN];
-        snprintf(full_cmd, sizeof(full_cmd), "%s|%s|%s", cmd_name, d->token, cmd_args);
         if (send_device_tcp_cmd_fast(d->ip, d->tcp_port, full_cmd, resp, sizeof(resp), 2000) == 0 &&
             strncmp(resp, "100|", 4) == 0) {
             char out[512], eresp[256];
@@ -648,8 +580,15 @@ void handle_http_client(int client_fd) {
 int main(int argc, char *argv[]) {
     int port = DEFAULT_WEB_PORT;
     if (argc >= 2) {
-        port = atoi(argv[1]);
+        if (!parse_web_port(argv[1], &port)) {
+            fprintf(stderr, "Loi: Cong HTTP khong hop le '%s' (phai trong khoang 1..65535)\n", argv[1]);
+            return EXIT_FAILURE;
+        }
     }
+
+    signal(SIGPIPE, SIG_IGN);
+    signal(SIGINT,  handle_shutdown_signal);
+    signal(SIGTERM, handle_shutdown_signal);
 
     home_init(&g_app, DB_FILE);
 
@@ -688,11 +627,29 @@ int main(int argc, char *argv[]) {
     printf("==============================================================\n");
     fflush(stdout);
 
-    while (1) {
+    struct pollfd pfd;
+    pfd.fd     = server_fd;
+    pfd.events = POLLIN;
+
+    while (g_running) {
+        pfd.revents = 0;
+        int ret = poll(&pfd, 1, 500);
+        if (ret < 0) {
+            if (errno == EINTR) continue;
+            perror("poll() failed");
+            break;
+        }
+        if (ret == 0 || !(pfd.revents & POLLIN)) {
+            continue;
+        }
+
         struct sockaddr_in client_addr;
         socklen_t client_len = sizeof(client_addr);
         int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &client_len);
-        if (client_fd < 0) continue;
+        if (client_fd < 0) {
+            if (errno == EINTR) continue;
+            continue;
+        }
 
         /* Giới hạn timeout 3s để tránh connection treo giữ blocking */
         struct timeval tv;
@@ -704,6 +661,7 @@ int main(int argc, char *argv[]) {
         close(client_fd);
     }
 
+    printf("\n[SHUTDOWN] Web Dashboard da dung an toan.\n");
     close(server_fd);
     return 0;
 }
