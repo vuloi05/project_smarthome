@@ -29,6 +29,11 @@ jobs:
           test -x bin/user_client
           test -x bin/web_dashboard
 
+      - name: Run C Unit Tests & Coverage
+        run: |
+          make unit-test
+          make coverage
+
       - name: Run Automated Protocol Test Suite
         run: |
           python3 scripts/test_protocol.py --spawn-device

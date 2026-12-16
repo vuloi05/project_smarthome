@@ -62,7 +62,9 @@ bench: all
 
 load-test: bench
 
+check: unit-test test bench
+
 clean:
 	rm -rf $(BIN_DIR) device_sim/device_server *.log client_data.db *.gcda *.gcno *.gcov
 
-.PHONY: all clean test bench load-test unit-test coverage
+.PHONY: all clean test bench load-test unit-test coverage check

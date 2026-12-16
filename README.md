@@ -143,7 +143,13 @@ Hệ thống tích hợp sẵn bộ kiểm thử giao thức tự động chuẩ
 
 ### Chạy test tự động với Makefile
 ```bash
-make test
+# Chạy toàn bộ: Unit Test C + Protocol Test + Load Benchmark
+make check
+
+# Hoặc chạy riêng từng phần:
+make unit-test   # Chạy C Unit Tests (net_utils, home_manager, web_utils)
+make coverage    # Đo độ phủ code (gcov) cho các module C
+make test        # Chạy bộ kiểm thử giao thức mạng (scripts/test_protocol.py)
 ```
 Lệnh này sẽ tự động:
 1. Biên dịch toàn bộ các ứng dụng C (`device_server`, `user_client`, `web_dashboard`).
