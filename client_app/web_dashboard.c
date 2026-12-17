@@ -9,6 +9,7 @@
 #include <sys/types.h>
 #include <poll.h>
 #include <signal.h>
+#include <time.h>
 
 #include "../common/protocol.h"
 #include "../common/net_utils.h"
@@ -20,6 +21,8 @@
 
 static volatile sig_atomic_t g_running = 1;
 static UserAppData g_app;
+static time_t g_web_start_time = 0;
+static long g_http_requests = 0;
 
 static void handle_shutdown_signal(int sig) {
     (void)sig;
@@ -437,8 +440,29 @@ void handle_http_client(int client_fd) {
         return;
     }
 
+    g_http_requests++;
+
     if (strcmp(uri, "/") == 0) {
         send_http_response(client_fd, "text/html", DASHBOARD_HTML);
+    } else if (strcmp(uri, "/api/health") == 0) {
+        home_load(&g_app, DB_FILE);
+        int h_cnt = 0, r_cnt = 0, d_cnt = 0;
+        for (int i = 0; i < MAX_HOUSES; i++) {
+            if (g_app.houses[i].used) h_cnt++;
+        }
+        for (int i = 0; i < MAX_ROOMS; i++) {
+            if (g_app.rooms[i].used) r_cnt++;
+        }
+        for (int i = 0; i < MAX_USER_DEVICES; i++) {
+            if (g_app.devices[i].used) d_cnt++;
+        }
+        long uptime = (g_web_start_time > 0) ? (long)(time(NULL) - g_web_start_time) : 0;
+        char json[512];
+        snprintf(json, sizeof(json),
+                 "{\"ok\":true,\"status\":\"UP\",\"app_id\":\"%s\",\"uptime_sec\":%ld,"
+                 "\"total_http_requests\":%ld,\"houses\":%d,\"rooms\":%d,\"devices\":%d}",
+                 g_app.app_id, uptime, g_http_requests, h_cnt, r_cnt, d_cnt);
+        send_http_response(client_fd, "application/json", json);
     } else if (strcmp(uri, "/api/state") == 0) {
         handle_api_state(client_fd);
     } else if (strcmp(uri, "/api/scan") == 0) {
@@ -572,6 +596,35 @@ void handle_http_client(int client_fd) {
         } else {
             send_http_response(client_fd, "application/json", "{\"ok\":false,\"msg\":\"Thiết bị từ chối hoặc mất kết nối!\"}");
         }
+    } else if (strcmp(uri, "/api/device/metrics") == 0) {
+        home_load(&g_app, DB_FILE);
+        char did[ID_LEN];
+        get_query_param(query, "dev_id", did, sizeof(did));
+        ManagedDevice *d = device_find(&g_app, did);
+        if (!d || strlen(d->token) == 0) {
+            send_http_response(client_fd, "application/json", "{\"ok\":false,\"msg\":\"Thiết bị chưa được xác thực!\"}");
+            return;
+        }
+        char cmd[128], resp[MAX_LINE_LEN];
+        snprintf(cmd, sizeof(cmd), "GET_METRICS|%s", d->token);
+        if (send_device_tcp_cmd_fast(d->ip, d->tcp_port, cmd, resp, sizeof(resp), 1500) == 0 &&
+            strncmp(resp, "100|METRICS|", 12) == 0) {
+            long total_conn = 0, active_conn = 0, peak_conn = 0, total_req = 0, rejected_conn = 0, dev_uptime = 0;
+            if (sscanf(resp + 12, "%ld|%ld|%ld|%ld|%ld|%ld",
+                       &total_conn, &active_conn, &peak_conn, &total_req, &rejected_conn, &dev_uptime) == 6) {
+                char out[512];
+                snprintf(out, sizeof(out),
+                         "{\"ok\":true,\"dev_id\":\"%s\",\"total_connections\":%ld,"
+                         "\"active_connections\":%ld,\"peak_connections\":%ld,"
+                         "\"total_requests\":%ld,\"rejected_connections\":%ld,\"uptime_sec\":%ld}",
+                         d->dev_id, total_conn, active_conn, peak_conn, total_req, rejected_conn, dev_uptime);
+                send_http_response(client_fd, "application/json", out);
+            } else {
+                send_http_response(client_fd, "application/json", "{\"ok\":false,\"msg\":\"Dữ liệu metrics không hợp lệ!\"}");
+            }
+        } else {
+            send_http_response(client_fd, "application/json", "{\"ok\":false,\"msg\":\"Không lấy được metrics từ thiết bị!\"}");
+        }
     } else {
         send_http_response(client_fd, "text/plain", "404 Not Found");
     }
@@ -590,6 +643,7 @@ int main(int argc, char *argv[]) {
     signal(SIGINT,  handle_shutdown_signal);
     signal(SIGTERM, handle_shutdown_signal);
 
+    g_web_start_time = time(NULL);
     home_init(&g_app, DB_FILE);
 
     int server_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);

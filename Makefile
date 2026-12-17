@@ -57,14 +57,17 @@ coverage: $(COMMON_SRC) client_app/home_manager.c client_app/web_utils.c tests/t
 test: all
 	python3 scripts/test_protocol.py --spawn-device
 
+web-test: all
+	python3 scripts/test_web_gateway.py
+
 bench: all
 	python3 scripts/load_test.py --spawn-device -c 30 -n 300
 
 load-test: bench
 
-check: unit-test test bench
+check: unit-test test web-test bench
 
 clean:
 	rm -rf $(BIN_DIR) device_sim/device_server *.log client_data.db *.gcda *.gcno *.gcov
 
-.PHONY: all clean test bench load-test unit-test coverage check
+.PHONY: all clean test web-test bench load-test unit-test coverage check
