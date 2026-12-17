@@ -10,12 +10,15 @@
 #include <poll.h>
 #include <signal.h>
 #include <limits.h>
+#include <fcntl.h>
+#include <netinet/tcp.h>
 
 #include "../common/protocol.h"
 #include "../common/net_utils.h"
 
-#define MAX_CLIENTS   256
-#define MAX_SESSIONS  256
+#define MAX_CLIENTS              256
+#define MAX_SESSIONS             256
+#define CLIENT_IDLE_TIMEOUT_SEC  60
 
 static volatile sig_atomic_t g_running = 1;
 
@@ -452,11 +455,12 @@ void handle_client_command(int client_fd, char *line) {
     }
 }
 
-/* Xóa một client khỏi mảng thăm dò pollfd */
-void remove_poll_client(struct pollfd *fds, nfds_t *nfds, int index) {
+/* Xóa một client khỏi mảng thăm dò pollfd và đồng bộ mảng thời gian nhàn rỗi */
+void remove_poll_client(struct pollfd *fds, time_t *client_last_active, nfds_t *nfds, int index) {
     close(fds[index].fd);
     if (index < (int)(*nfds) - 1) {
         fds[index] = fds[*nfds - 1];
+        client_last_active[index] = client_last_active[*nfds - 1];
     }
     (*nfds)--;
     if (g_stats.active_connections > 0) {
@@ -537,8 +541,16 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    /* Chuyển TCP listener sang non-blocking để accept hàng loạt khi có burst connection */
+    int listener_flags = fcntl(tcp_listener, F_GETFL, 0);
+    if (listener_flags >= 0) {
+        fcntl(tcp_listener, F_SETFL, listener_flags | O_NONBLOCK);
+    }
+
     /* 3. Cài đặt cơ chế vào/ra ghép kênh bằng poll() (Tiêu chí 2: 2 điểm) */
     struct pollfd fds[MAX_CLIENTS + 2];
+    time_t client_last_active[MAX_CLIENTS + 2];
+    memset(client_last_active, 0, sizeof(client_last_active));
     nfds_t nfds = 2;
 
     fds[0].fd     = udp_fd;
@@ -568,6 +580,18 @@ int main(int argc, char *argv[]) {
 
         /* Cập nhật bộ đếm thời gian, hẹn giờ và điện năng mỗi giây */
         update_device_metrics();
+        time_t loop_now = time(NULL);
+
+        /* Thu hồi các kết nối TCP nhàn rỗi quá CLIENT_IDLE_TIMEOUT_SEC giây để tránh cạn slot */
+        for (int i = 2; i < (int)nfds; i++) {
+            if (loop_now - client_last_active[i] >= CLIENT_IDLE_TIMEOUT_SEC) {
+                write_log_level(g_dev.log_file, LOG_LEVEL_WARN,
+                                "[IDLE] Dong ket noi nhan roi fd=%d (qua %ds khong hoat dong)",
+                                fds[i].fd, CLIENT_IDLE_TIMEOUT_SEC);
+                remove_poll_client(fds, client_last_active, &nfds, i);
+                i--;
+            }
+        }
 
         if (ret == 0) {
             /* Hết 1 giây timeout mà không có gói tin mạng nào -> tiếp tục vòng lặp */
@@ -579,22 +603,32 @@ int main(int argc, char *argv[]) {
             handle_udp_discovery(udp_fd);
         }
 
-        /* Kiểm tra sự kiện có Client mới kết nối vào TCP Listener */
+        /* Kiểm tra sự kiện có Client mới kết nối vào TCP Listener (drain toàn bộ backlog) */
         if (fds[1].revents & POLLIN) {
-            struct sockaddr_in cli_addr;
-            socklen_t cli_len = sizeof(cli_addr);
-            int client_fd = accept(tcp_listener, (struct sockaddr *)&cli_addr, &cli_len);
-            if (client_fd >= 0) {
+            while (1) {
+                struct sockaddr_in cli_addr;
+                socklen_t cli_len = sizeof(cli_addr);
+                int client_fd = accept(tcp_listener, (struct sockaddr *)&cli_addr, &cli_len);
+                if (client_fd < 0) {
+                    if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                    if (errno == EINTR) continue;
+                    break;
+                }
+
                 g_stats.total_connections++;
                 if (nfds < MAX_CLIENTS + 2) {
-                    /* Cài đặt socket receive timeout để giải phóng kết nối treo/slowloris */
+                    /* Cài đặt socket receive timeout và tắt Nagle (TCP_NODELAY) để giảm độ trễ */
                     struct timeval tv;
                     tv.tv_sec = 5;
                     tv.tv_usec = 0;
                     setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
 
-                    fds[nfds].fd     = client_fd;
-                    fds[nfds].events = POLLIN;
+                    int nodelay = 1;
+                    setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+
+                    fds[nfds].fd             = client_fd;
+                    fds[nfds].events         = POLLIN;
+                    client_last_active[nfds] = loop_now;
                     nfds++;
 
                     g_stats.active_connections++;
@@ -621,9 +655,10 @@ int main(int argc, char *argv[]) {
                 int n = recv_line(fds[i].fd, line, sizeof(line));
                 if (n <= 0) {
                     write_log(g_dev.log_file, "[DISCONNECT] Client fd=%d ngat ket noi", fds[i].fd);
-                    remove_poll_client(fds, &nfds, i);
+                    remove_poll_client(fds, client_last_active, &nfds, i);
                     i--;
                 } else {
+                    client_last_active[i] = loop_now;
                     handle_client_command(fds[i].fd, line);
                 }
             }

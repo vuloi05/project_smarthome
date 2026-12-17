@@ -14,6 +14,7 @@ import os
 import signal
 import json
 import statistics
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 class Colors:
@@ -36,13 +37,16 @@ def send_recv_line(sock, msg_str, timeout=5.0):
         data += chunk
     return data.decode("utf-8", errors="ignore").strip()
 
-def worker_task(worker_id, host, port, password, scenario, requests_per_worker):
+def worker_task(worker_id, host, port, password, scenario, requests_per_worker, barrier=None):
     latencies = []
     successes = 0
     errors = 0
     app_id = f"LOAD_{worker_id:04d}"
 
     try:
+        if barrier is not None:
+            barrier.wait(timeout=10.0)
+
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(5.0)
         sock.connect((host, port))
@@ -148,10 +152,11 @@ def run_load_test(host, port, password, concurrency, total_requests, scenario, b
     total_errors = 0
 
     bench_start = time.perf_counter()
+    barrier = threading.Barrier(concurrency) if burst_mode else None
 
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
         futures = [
-            executor.submit(worker_task, wid, host, port, password, scenario, requests_per_worker)
+            executor.submit(worker_task, wid, host, port, password, scenario, requests_per_worker, barrier)
             for wid in range(concurrency)
         ]
 
