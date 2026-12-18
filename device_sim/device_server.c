@@ -183,8 +183,8 @@ void update_device_metrics(void) {
 /* Tạo hoặc cập nhật Token gắn với App ID (áp dụng cơ chế LRU Eviction khi đầy sessions) */
 const char* create_session_token(const char *app_id) {
     int free_slot = -1;
-    int oldest_slot = 0;
-    time_t oldest_ts = 0x7FFFFFFF;
+    int oldest_slot = -1;
+    time_t oldest_ts = 0;
     time_t now = time(NULL);
 
     for (int i = 0; i < MAX_SESSIONS; i++) {
@@ -194,7 +194,7 @@ const char* create_session_token(const char *app_id) {
                 g_dev.sessions[i].last_active_ts = now;
                 return g_dev.sessions[i].token;
             }
-            if (g_dev.sessions[i].last_active_ts < oldest_ts) {
+            if (oldest_slot == -1 || g_dev.sessions[i].last_active_ts < oldest_ts) {
                 oldest_ts = g_dev.sessions[i].last_active_ts;
                 oldest_slot = i;
             }
@@ -204,7 +204,7 @@ const char* create_session_token(const char *app_id) {
     }
 
     /* Nếu hết slot, thay thế phiên nhàn rỗi lâu nhất (LRU eviction) */
-    int target_slot = (free_slot != -1) ? free_slot : oldest_slot;
+    int target_slot = (free_slot != -1) ? free_slot : (oldest_slot != -1 ? oldest_slot : 0);
     g_dev.sessions[target_slot].active = 1;
     strncpy(g_dev.sessions[target_slot].app_id, app_id, ID_LEN - 1);
     g_dev.sessions[target_slot].app_id[ID_LEN - 1] = '\0';
@@ -464,6 +464,7 @@ void remove_poll_client(struct pollfd *fds, nfds_t *nfds, int index) {
     }
 }
 
+#ifndef DEVICE_SERVER_UNIT_TEST
 int main(int argc, char *argv[]) {
     if (argc < 5) {
         printf("Cach dung: %s <DEV_ID> <LIGHT|FAN|AC> <TCP_PORT> <PASSWORD> [TEN_THIET_BI]\n", argv[0]);
@@ -642,3 +643,55 @@ int main(int argc, char *argv[]) {
     close(tcp_listener);
     return 0;
 }
+#else
+/* ==================== TEST HOOKS (CHI BIEN DICH KHI UNIT TEST) ==================== */
+
+int dev_test_parse_strict_int(const char *str, int *out) {
+    return parse_strict_int(str, out);
+}
+
+int dev_test_trigger_shutdown_signal(int sig) {
+    g_running = 1;
+    handle_shutdown_signal(sig);
+    int after = (int)g_running;
+    g_running = 1;
+    return after;
+}
+
+void dev_test_set_log_file(const char *path) {
+    if (path == NULL) return;
+    strncpy(g_dev.log_file, path, sizeof(g_dev.log_file) - 1);
+    g_dev.log_file[sizeof(g_dev.log_file) - 1] = '\0';
+}
+
+void dev_test_reset_stats(time_t start_ts) {
+    memset(&g_stats, 0, sizeof(g_stats));
+    g_stats.start_time = start_ts;
+}
+
+void dev_test_rewind_clock(long delta_sec, int force_day, int force_month, int force_year) {
+    g_dev.last_update_ts = time(NULL) - delta_sec;
+    if (force_day >= 0)   g_dev.last_day   = force_day;
+    if (force_month >= 0) g_dev.last_month = force_month;
+    if (force_year >= 0)  g_dev.last_year  = force_year;
+}
+
+void dev_test_set_session_ts(int idx, time_t ts) {
+    if (idx >= 0 && idx < MAX_SESSIONS) {
+        g_dev.sessions[idx].last_active_ts = ts;
+    }
+}
+
+void dev_test_get_state_summary(int *power_on, double *watt, int *timer_active,
+                                int *timer_rem, long *day_s, long *month_s,
+                                long *year_s, double *energy_wh) {
+    if (power_on)     *power_on     = g_dev.power_on;
+    if (watt)         *watt         = g_dev.current_watt;
+    if (timer_active) *timer_active = g_dev.timer_active;
+    if (timer_rem)    *timer_rem    = g_dev.timer_remaining;
+    if (day_s)        *day_s        = g_dev.day_seconds;
+    if (month_s)      *month_s      = g_dev.month_seconds;
+    if (year_s)       *year_s       = g_dev.year_seconds;
+    if (energy_wh)    *energy_wh    = g_dev.total_energy_wh;
+}
+#endif
