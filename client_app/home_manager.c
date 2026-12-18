@@ -357,6 +357,23 @@ int device_add_to_room(UserAppData *data, int room_id, const char *dev_id,
     return -1;
 }
 
+int device_rename(UserAppData *data, const char *dev_id, const char *new_name) {
+    if (!data || !is_valid_identifier(new_name, NAME_LEN)) return -1;
+    ManagedDevice *d = device_find(data, dev_id);
+    if (!d) return -1;
+    strncpy(d->name, new_name, NAME_LEN - 1);
+    d->name[NAME_LEN - 1] = '\0';
+    return 0;
+}
+
+int device_move_room(UserAppData *data, const char *dev_id, int new_room_id) {
+    if (!data || !room_find(data, new_room_id)) return -1;
+    ManagedDevice *d = device_find(data, dev_id);
+    if (!d) return -1;
+    d->room_id = new_room_id;
+    return 0;
+}
+
 int device_remove(UserAppData *data, const char *dev_id) {
     if (!data || !dev_id) return -1;
     ManagedDevice *d = device_find(data, dev_id);

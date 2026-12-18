@@ -230,6 +230,20 @@ static void test_device_crud(void) {
     device_list_by_room(&app, r2);
     device_list_all(&app);
 
+    /* Doi ten va chuyen phong thiet bi */
+    ASSERT_EQ_INT(-1, device_rename(NULL, "LIGHT01", "Ten_Moi"));
+    ASSERT_EQ_INT(-1, device_rename(&app, "LIGHT01", NULL));
+    ASSERT_EQ_INT(-1, device_rename(&app, "LIGHT01", "Ten|KhongHopLe"));
+    ASSERT_EQ_INT(-1, device_rename(&app, "NOT_EXIST", "Ten_Moi"));
+    ASSERT_EQ_INT(0, device_rename(&app, "LIGHT01", "Dieu_Hoa_Vip"));
+    ASSERT_EQ_STR("Dieu_Hoa_Vip", device_find(&app, "LIGHT01")->name);
+
+    ASSERT_EQ_INT(-1, device_move_room(NULL, "LIGHT01", r1));
+    ASSERT_EQ_INT(-1, device_move_room(&app, "LIGHT01", 9999));
+    ASSERT_EQ_INT(-1, device_move_room(&app, "NOT_EXIST", r1));
+    ASSERT_EQ_INT(0, device_move_room(&app, "LIGHT01", r1));
+    ASSERT_EQ_INT(r1, device_find(&app, "LIGHT01")->room_id);
+
     /* Xoa thiet bi */
     ASSERT_EQ_INT(-1, device_remove(NULL, "LIGHT01"));
     ASSERT_EQ_INT(-1, device_remove(&app, NULL));
