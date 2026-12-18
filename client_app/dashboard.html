@@ -177,10 +177,10 @@ select.house-select,select.field{
 }
 
 /* Fan Blade Spin */
-@keyframes spin{to{transform:rotate(360deg)}}
-.fan-spin-1{animation:spin 2.2s linear infinite;transform-origin:12px 12px}
-.fan-spin-2{animation:spin 1.2s linear infinite;transform-origin:12px 12px}
-.fan-spin-3{animation:spin .55s linear infinite;transform-origin:12px 12px}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.fan-spin-1{animation:spin 2.2s linear infinite;transform-origin:center}
+.fan-spin-2{animation:spin 1.2s linear infinite;transform-origin:center}
+.fan-spin-3{animation:spin .55s linear infinite;transform-origin:center}
 @media(prefers-reduced-motion:reduce){.fan-spin-1,.fan-spin-2,.fan-spin-3{animation:none}}
 
 /* Hardware Toggle Switch */
@@ -509,13 +509,13 @@ function deviceIconSvg(d) {
   }
   if (d.type === 'FAN') {
     const spinCls = d.power === 'ON' ? ('fan-spin-' + (d.fan_speed || 1)) : '';
-    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <g class="${spinCls}">
-        <path d="M12 12c-1-3-3.5-5-3.5-7a3.5 3.5 0 0 1 7 0c0 2-2.5 4-3.5 7z"/>
-        <path d="M12 12c3 1 5 3.5 7 3.5a3.5 3.5 0 0 1 0 7c-2 0-4-2.5-7-3.5z" transform="rotate(120 12 12)"/>
-        <path d="M12 12c-1-3-3.5-5-3.5-7a3.5 3.5 0 0 1 7 0c0 2-2.5 4-3.5 7z" transform="rotate(240 12 12)"/>
-        <circle cx="12" cy="12" r="2" fill="currentColor"/>
-      </g>
+    const fill = d.power === 'ON' ? 'currentColor' : 'none';
+    const blade = 'M12 10C10.5 7.7 9.4 6.2 9.4 4.8A2.6 2.6 0 0 1 14.6 4.8C14.6 6.2 13.5 7.7 12 10Z';
+    return `<svg class="${spinCls}" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="${fill}" fill-opacity=".18" d="${blade}"/>
+      <path fill="${fill}" fill-opacity=".18" d="${blade}" transform="rotate(120 12 12)"/>
+      <path fill="${fill}" fill-opacity=".18" d="${blade}" transform="rotate(240 12 12)"/>
+      <circle cx="12" cy="12" r="2" fill="currentColor"/>
     </svg>`;
   }
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
