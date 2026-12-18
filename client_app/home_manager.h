@@ -77,6 +77,8 @@ void  room_list_all(const UserAppData *data);
 /* Quản lý Thiết bị trong Phòng (Tiêu chí 17: 1 điểm) */
 int            device_add_to_room(UserAppData *data, int room_id, const char *dev_id,
                                   DeviceType type, const char *name, const char *ip, int tcp_port);
+int            device_rename(UserAppData *data, const char *dev_id, const char *new_name);
+int            device_move_room(UserAppData *data, const char *dev_id, int new_room_id);
 int            device_remove(UserAppData *data, const char *dev_id);
 ManagedDevice* device_find(UserAppData *data, const char *dev_id);
 void           device_list_by_room(const UserAppData *data, int room_id);

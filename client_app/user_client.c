@@ -215,21 +215,29 @@ void menu_scan_devices(void) {
     }
     printf("+-----+--------------+--------+------------------------+-----------------+-------+\n");
 
-    int choice = read_input_int("\nNhap STT thiet bi muon them vao Phong (nhap 0 de bo qua): ");
-    if (choice < 1 || choice > found_count) return;
+    while (1) {
+        int choice = read_input_int("\nNhap STT thiet bi muon them vao Phong (nhap 0 de quay lai): ");
+        if (choice == 0) break;
+        if (choice < 1 || choice > found_count) {
+            printf("[!] STT khong hop le (1..%d).\n", found_count);
+            continue;
+        }
 
-    ScannedDevice *sel = &found[choice - 1];
-    room_list_all(&g_app);
-    int room_id = read_input_int("Nhap Ma Phong (Room ID) muon dat thiet bi nay: ");
-    if (room_find(&g_app, room_id) == NULL) {
-        printf("[LOI] Ma phong khong ton tai!\n");
-        return;
-    }
+        ScannedDevice *sel = &found[choice - 1];
+        room_list_all(&g_app);
+        int room_id = read_input_int("Nhap Ma Phong (Room ID) muon dat thiet bi nay: ");
+        if (room_find(&g_app, room_id) == NULL) {
+            printf("[LOI] Ma phong khong ton tai!\n");
+            continue;
+        }
 
-    if (device_add_to_room(&g_app, room_id, sel->dev_id, sel->type, sel->name, sel->ip, sel->tcp_port) == 0) {
-        home_save(&g_app, DB_FILE);
-        printf("[THANH CONG] Da them thiet bi '%s' (%s) vao Phong ID=%d!\n",
-               sel->name, sel->dev_id, room_id);
+        if (device_add_to_room(&g_app, room_id, sel->dev_id, sel->type, sel->name, sel->ip, sel->tcp_port) == 0) {
+            home_save(&g_app, DB_FILE);
+            printf("[THANH CONG] Da them thiet bi '%s' (%s) vao Phong ID=%d!\n",
+                   sel->name, sel->dev_id, room_id);
+        } else {
+            printf("[LOI] Khong the them thiet bi (kiem tra lai ID hoac danh sach da day)!\n");
+        }
     }
 }
 
@@ -338,9 +346,9 @@ void show_device_detailed_info(ManagedDevice *dev) {
     }
 
     printf("------------------------------------------------------------------------\n");
-    printf("  - Thoi gian chay NGAY    : %s\n", d_buf);
-    printf("  - Thoi gian chay THANG   : %s\n", m_buf);
-    printf("  - Thoi gian chay NAM     : %s\n", y_buf);
+    printf("  - Thoi gian chay NGAY    : %s (%.4f gio)\n", d_buf, (double)d_sec / 3600.0);
+    printf("  - Thoi gian chay THANG   : %s (%.4f gio)\n", m_buf, (double)m_sec / 3600.0);
+    printf("  - Thoi gian chay NAM     : %s (%.4f gio)\n", y_buf, (double)y_sec / 3600.0);
     printf("  - Dien nang tieu thu     : %.4f Wh (%.6f kWh)\n", wh, wh / 1000.0);
     printf("  - Tien dien uoc tinh     : %.2f VND (don gia 3,000 VND/kWh)\n", (wh / 1000.0) * 3000.0);
     printf("+----------------------------------------------------------------------+\n");
@@ -522,6 +530,8 @@ void menu_manage_devices(void) {
         printf("  1. Xem thiet bi theo Phong\n");
         printf("  2. Them thiet bi thu cong (Nhap IP & Port - danh cho ESP32 / LAN)\n");
         printf("  3. Xoa thiet bi khoi Phong\n");
+        printf("  4. Doi ten thiet bi\n");
+        printf("  5. Chuyen thiet bi sang Phong khac\n");
         printf("  0. Quay lai\n");
         int ch = read_input_int("Chon: ");
         if (ch == 0) break;
@@ -556,6 +566,27 @@ void menu_manage_devices(void) {
                 printf("[OK] Da xoa thiet bi '%s'.\n", did);
             } else {
                 printf("[LOI] Khong tim thay thiet bi!\n");
+            }
+        } else if (ch == 4) {
+            char did[ID_LEN], new_name[NAME_LEN];
+            read_input_line("Nhap Ma Thiet Bi (ID) can doi ten: ", did, sizeof(did));
+            read_input_line("Nhap Ten Thiet Bi moi: ", new_name, sizeof(new_name));
+            if (device_rename(&g_app, did, new_name) == 0) {
+                home_save(&g_app, DB_FILE);
+                printf("[OK] Da doi ten thiet bi '%s' thanh '%s'.\n", did, new_name);
+            } else {
+                printf("[LOI] Khong tim thay thiet bi hoac ten khong hop le!\n");
+            }
+        } else if (ch == 5) {
+            char did[ID_LEN];
+            read_input_line("Nhap Ma Thiet Bi (ID) muon chuyen phong: ", did, sizeof(did));
+            room_list_all(&g_app);
+            int new_rid = read_input_int("Nhap Ma Phong (Room ID) moi: ");
+            if (device_move_room(&g_app, did, new_rid) == 0) {
+                home_save(&g_app, DB_FILE);
+                printf("[OK] Da chuyen thiet bi '%s' sang Phong ID=%d.\n", did, new_rid);
+            } else {
+                printf("[LOI] Ma thiet bi hoac Ma phong khong hop le!\n");
             }
         }
     }
