@@ -19,8 +19,11 @@ $(BIN_DIR)/device_server: $(DEVICE_SRC) $(COMMON_SRC) | $(BIN_DIR)
 $(BIN_DIR)/user_client: $(CLIENT_SRC) $(COMMON_SRC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(CLIENT_SRC) $(COMMON_SRC) -o $(BIN_DIR)/user_client
 
-$(BIN_DIR)/web_dashboard: $(WEB_SRC) $(COMMON_SRC) | $(BIN_DIR)
-	$(CC) $(CFLAGS) $(WEB_SRC) $(COMMON_SRC) -o $(BIN_DIR)/web_dashboard
+$(BIN_DIR)/dashboard_html.h: client_app/dashboard.html | $(BIN_DIR)
+	python3 -c 'import pathlib; data = pathlib.Path("client_app/dashboard.html").read_bytes() + b"\x00"; hex_bytes = ",".join(f"0x{b:02x}" for b in data); pathlib.Path("$(BIN_DIR)/dashboard_html.h").write_text(f"static const char DASHBOARD_HTML[] = {{{hex_bytes}}};\n")'
+
+$(BIN_DIR)/web_dashboard: $(WEB_SRC) $(COMMON_SRC) $(BIN_DIR)/dashboard_html.h | $(BIN_DIR)
+	$(CC) $(CFLAGS) -I$(BIN_DIR) $(WEB_SRC) $(COMMON_SRC) -o $(BIN_DIR)/web_dashboard
 
 $(BIN_DIR)/test_net_utils: tests/test_net_utils.c $(COMMON_SRC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) tests/test_net_utils.c $(COMMON_SRC) -o $(BIN_DIR)/test_net_utils -lm

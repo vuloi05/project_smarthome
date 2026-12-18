@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EEF1F4;
+  --surface:#FFFFFF;
+  --well:#E3E8EE;
+  --line:#D5DDE6;
+  --line-soft:#E7ECF1;
+  --ink:#141B24;
+  --muted:#5A6776;
+  --teal:#0F766E;
+  --teal-soft:#E6F4F1;
+  --teal-hover:#115E59;
+  --amber:#C26D1F;
+  --amber-soft:#FDF3E7;
+  --danger:#B91C1C;
+  --danger-soft:#FEECEC;
+  --font-ui:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r-lg:14px;
+  --r-md:10px;
+  --r-sm:7px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none;padding:0}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+/* Top Navigation Bar */
+.topbar{
+  position:sticky;top:0;z-index:20;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.topbar-inner{
+  max-width:1280px;margin:0 auto;padding:12px 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{
+  width:34px;height:34px;border-radius:9px;background:var(--ink);color:#fff;
+  display:grid;place-items:center;flex-shrink:0;
+}
+.brand-name{font-size:1.05rem;font-weight:700;letter-spacing:-.02em}
+select.house-select,select.field{
+  padding:6px 10px;
+  line-height:20px;
+  background-color:var(--surface);
+}
+.house-select{
+  height:34px;border-radius:var(--r-sm);
+  border:1px solid var(--line);background-color:var(--surface);
+  font-size:.875rem;font-weight:500;min-width:160px;
+}
+.top-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gw-pill{
+  display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;
+  border-radius:999px;background:var(--well);font-size:.8125rem;font-weight:500;color:var(--muted);
+}
+.gw-dot{width:8px;height:8px;border-radius:50%;background:#94A3B8}
+.gw-pill.up{background:var(--teal-soft);color:var(--teal)}
+.gw-pill.up .gw-dot{background:var(--teal)}
+
+/* Buttons */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  height:36px;padding:0 14px;border-radius:var(--r-sm);
+  font-size:.875rem;font-weight:600;transition:background .15s,border-color .15s,color .15s;
+}
+.btn-primary{background:var(--ink);color:#fff}
+.btn-primary:hover{background:#232F3E}
+.btn-teal{background:var(--teal);color:#fff}
+.btn-teal:hover{background:var(--teal-hover)}
+.btn-ghost{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.btn-ghost:hover{background:var(--well)}
+.btn-danger-ghost{color:var(--danger);padding:0 10px;height:30px;border-radius:6px;font-size:.8125rem;font-weight:500}
+.btn-danger-ghost:hover{background:var(--danger-soft)}
+.btn-subtle{color:var(--muted);padding:0 10px;height:30px;border-radius:6px;font-size:.8125rem;font-weight:500}
+.btn-subtle:hover{background:var(--well);color:var(--ink)}
+.btn-sm{height:32px;padding:0 12px;font-size:.8125rem}
+
+/* Main Container */
+.main{max-width:1280px;margin:0 auto;padding:24px}
+
+/* Telemetry Strip */
+.telemetry{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:20px 24px;margin-bottom:20px;
+  display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:24px;align-items:center;
+}
+.metric-block{min-width:0}
+.metric-label{font-size:.8125rem;color:var(--muted);font-weight:500;margin-bottom:4px}
+.metric-val{
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+  font-size:1.75rem;font-weight:600;letter-spacing:-.03em;line-height:1.15;
+}
+.metric-val .unit{font-size:.95rem;font-weight:500;color:var(--muted);margin-left:4px}
+.load-track{
+  margin-top:10px;height:7px;border-radius:99px;background:var(--well);overflow:hidden;
+}
+.load-fill{
+  height:100%;width:0%;border-radius:99px;
+  background:linear-gradient(90deg,var(--teal),var(--amber));
+  transition:width .35s ease;
+}
+.metric-divider{border-left:1px solid var(--line-soft);padding-left:24px}
+
+/* Room Filter Bar */
+.toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin-bottom:18px;flex-wrap:wrap;
+}
+.room-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.room-tab{
+  height:34px;padding:0 14px;border-radius:999px;font-size:.875rem;font-weight:500;
+  color:var(--muted);background:transparent;border:1px solid transparent;transition:.15s;
+}
+.room-tab:hover{background:var(--well);color:var(--ink)}
+.room-tab.active{background:var(--ink);color:#fff}
+.room-count{
+  font-family:var(--font-mono);font-size:.75rem;opacity:.75;margin-left:5px;
+}
+
+/* Device Grid */
+.dev-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;
+}
+.empty-stage{
+  grid-column:1/-1;background:var(--surface);border:1px dashed var(--line);
+  border-radius:var(--r-lg);padding:56px 24px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+}
+.empty-icon{
+  width:48px;height:48px;border-radius:12px;background:var(--well);color:var(--muted);
+  display:grid;place-items:center;
+}
+.empty-title{font-size:1rem;font-weight:600;color:var(--ink)}
+
+/* Device Switchboard Card */
+.dev-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:18px;display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden;
+  transition:border-color .15s;
+}
+.dev-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:3px;background:transparent;
+  transition:background .2s;
+}
+.dev-card.is-on{border-color:#B5D8D3}
+.dev-card.is-on::before{background:var(--teal)}
+
+.dev-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.dev-ident{display:flex;align-items:center;gap:8px;min-width:0}
+.dev-icon{
+  width:42px;height:42px;border-radius:11px;background:var(--well);color:var(--muted);
+  display:grid;place-items:center;flex-shrink:0;transition:background .2s,color .2s;
+}
+.dev-card.is-on .dev-icon.type-LIGHT{background:var(--amber-soft);color:var(--amber)}
+.dev-card.is-on .dev-icon.type-FAN{background:var(--teal-soft);color:var(--teal)}
+.dev-card.is-on .dev-icon.type-AC{background:var(--teal-soft);color:var(--teal)}
+.dev-title{font-size:.89rem;font-weight:600;line-height:1.3;letter-spacing:-.015em;overflow-wrap:break-word}
+.dev-sub{
+  display:flex;align-items:center;gap:8px;margin-top:3px;font-size:.78rem;color:var(--muted);flex-wrap:wrap;
+}
+.mono-tag{
+  font-family:var(--font-mono);font-size:.74rem;padding:1px 6px;
+  border-radius:5px;background:var(--bg);color:var(--muted);
+}
+
+/* Fan Blade Spin */
+@keyframes spin{to{transform:rotate(360deg)}}
+.fan-spin-1{animation:spin 2.2s linear infinite;transform-origin:12px 12px}
+.fan-spin-2{animation:spin 1.2s linear infinite;transform-origin:12px 12px}
+.fan-spin-3{animation:spin .55s linear infinite;transform-origin:12px 12px}
+@media(prefers-reduced-motion:reduce){.fan-spin-1,.fan-spin-2,.fan-spin-3{animation:none}}
+
+/* Hardware Toggle Switch */
+.switch{
+  width:52px;height:30px;border-radius:999px;background:var(--well);
+  border:1px solid var(--line);position:relative;flex-shrink:0;transition:background .18s,border-color .18s;
+}
+.switch::after{
+  content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(20,27,36,.22);transition:transform .18s;
+}
+.switch.on{background:var(--teal);border-color:var(--teal)}
+.switch.on::after{transform:translateX(22px)}
+.status-chip{
+  font-size:.75rem;font-weight:600;padding:4px 10px;border-radius:999px;flex-shrink:0;
+}
+.chip-warn{background:var(--amber-soft);color:var(--amber)}
+.chip-off{background:var(--danger-soft);color:var(--danger)}
+
+/* Card Telemetry Row */
+.dev-stats{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+  background:var(--bg);border-radius:var(--r-md);padding:10px 12px;
+}
+.ds-k{font-size:.72rem;color:var(--muted);margin-bottom:2px}
+.ds-v{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:.86rem;font-weight:600}
+
+/* Segmented Controls & Stepper */
+.ctrl-row{display:flex;align-items:center;gap:8px}
+.seg{
+  display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;
+  background:var(--well);padding:3px;border-radius:9px;flex:1;
+}
+.seg button{
+  height:30px;border-radius:7px;font-size:.8rem;font-weight:600;color:var(--muted);transition:.15s;
+}
+.seg button:hover{color:var(--ink)}
+.seg button.active{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,27,36,.08)}
+
+.stepper{
+  display:inline-flex;align-items:center;background:var(--well);
+  border-radius:9px;padding:3px;gap:2px;
+}
+.stepper button{
+  width:30px;height:30px;border-radius:7px;background:var(--surface);
+  font-size:1rem;font-weight:600;color:var(--ink);
+}
+.stepper button:hover{background:#F8FAFC}
+.stepper-val{
+  font-family:var(--font-mono);font-size:.88rem;font-weight:600;
+  min-width:46px;text-align:center;
+}
+
+/* Inline Inputs */
+.field{
+  height:34px;padding:0 10px;border-radius:var(--r-sm);
+  border:1px solid var(--line);background:var(--surface);font-size:.85rem;min-width:0;
+}
+.field:focus{border-color:var(--teal);outline:none}
+.timer-active-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:var(--amber-soft);color:var(--amber);padding:7px 10px;
+  border-radius:var(--r-sm);font-size:.8125rem;font-weight:600;
+}
+.timer-form{display:flex;align-items:center;gap:6px}
+.timer-form input{width:80px}
+.timer-form select{width:96px}
+
+.auth-form{display:flex;align-items:center;gap:8px}
+.auth-form input{flex:1}
+
+/* Card Footer */
+.dev-foot{
+  display:flex;align-items:center;justify-content:space-between;
+  padding-top:10px;border-top:1px solid var(--line-soft);margin-top:auto;
+}
+.foot-left{display:flex;align-items:center;gap:2px}
+
+/* Drawer & Modal */
+.backdrop{
+  position:fixed;inset:0;background:rgba(20,27,36,.36);z-index:40;
+  opacity:0;pointer-events:none;transition:opacity .2s;
+}
+.backdrop.open{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:50;
+  background:var(--surface);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s ease;
+}
+.drawer.open{transform:translateX(0)}
+.drawer-head{
+  padding:18px 20px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.head-title-wrap{display:flex;align-items:center;gap:8px;min-width:0}
+.drawer-title{font-size:1.02rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drawer-body{padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:20px}
+.sec-title{font-size:.875rem;font-weight:700;margin:0 0 10px}
+.form-row{display:flex;gap:8px;margin-bottom:12px}
+.form-row .field{flex:1}
+.list-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 12px;border:1px solid var(--line-soft);border-radius:var(--r-md);margin-bottom:8px;
+}
+.list-item-main{min-width:0}
+.list-item-name{font-size:.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-item-meta{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  font-size:.76rem;color:var(--muted);font-family:var(--font-mono);margin-top:2px;
+}
+.scan-card{
+  border:1px solid var(--line);border-radius:var(--r-md);padding:12px;margin-bottom:10px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.scan-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.type-badge{
+  font-family:var(--font-mono);font-size:.72rem;font-weight:600;
+  padding:2px 7px;border-radius:5px;background:var(--well);color:var(--ink);flex-shrink:0;
+}
+.scan-add{display:flex;gap:8px}
+.scan-add select{flex:1}
+
+/* Modal */
+.modal{
+  position:fixed;top:50%;left:50%;transform:translate(-50%,-48%) scale(.98);
+  width:min(420px,calc(100vw - 32px));z-index:60;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  box-shadow:0 20px 50px rgba(20,27,36,.18);
+  opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
+}
+.modal.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.modal-body{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.modal-foot{
+  padding:12px 20px;border-top:1px solid var(--line-soft);
+  display:flex;justify-content:flex-end;gap:8px;
+}
+.metrics-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.m-cell{background:var(--bg);border-radius:var(--r-md);padding:12px}
+.m-cell .ds-v{font-size:1.15rem;margin-top:2px}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:20px;right:20px;z-index:70;
+  background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;
+  font-size:.875rem;font-weight:500;box-shadow:0 10px 28px rgba(20,27,36,.22);
+  opacity:0;transform:translateY(8px);pointer-events:none;transition:.2s;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.err{background:var(--danger)}
+
+@media(max-width:860px){
+  .telemetry{grid-template-columns:1fr;gap:14px}
+  .metric-divider{border-left:none;border-top:1px solid var(--line-soft);padding-left:0;padding-top:14px}
+  .topbar-inner,.main{padding-left:16px;padding-right:16px}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M12 13v4"/>
+        </svg>
+      </div>
+      <span class="brand-name">Smart Home</span>
+      <select id="houseFilter" class="house-select" aria-label="Chọn căn nhà" onchange="onHouseChange()"></select>
+    </div>
+    <div class="top-actions">
+      <div id="gwPill" class="gw-pill"><span class="gw-dot"></span><span id="gwText">Offline</span></div>
+      <button class="btn btn-ghost" onclick="openDrawer('manageDrawer')">Nhà &amp; Phòng</button>
+      <button class="btn btn-primary" onclick="openScanDrawer()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>
+        </svg>
+        Quét thiết bị
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+  <section class="telemetry" aria-label="Tổng quan điện năng">
+    <div class="metric-block">
+      <div class="metric-label">Công suất hiện tại</div>
+      <div class="metric-val"><span id="sumWatt">0.0</span><span class="unit">W</span></div>
+      <div class="load-track"><div id="loadFill" class="load-fill"></div></div>
+    </div>
+    <div class="metric-block metric-divider">
+      <div class="metric-label">Thiết bị đang bật</div>
+      <div class="metric-val"><span id="sumActive">0</span><span class="unit" id="sumTotal">/ 0</span></div>
+    </div>
+    <div class="metric-block metric-divider">
+      <div class="metric-label">Tổng điện năng</div>
+      <div class="metric-val"><span id="sumKwh">0.0000</span><span class="unit">kWh</span></div>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <div id="roomTabs" class="room-tabs"></div>
+    <button class="btn btn-ghost btn-sm" onclick="loadState(true)">Làm mới</button>
+  </div>
+
+  <section id="devGrid" class="dev-grid" aria-label="Danh sách thiết bị"></section>
+</main>
+
+<div id="backdrop" class="backdrop" onclick="closeOverlays()"></div>
+
+<aside id="scanDrawer" class="drawer" aria-label="Quét thiết bị">
+  <div class="drawer-head">
+    <span class="drawer-title">Quét thiết bị</span>
+    <button class="btn-subtle" onclick="closeOverlays()">Đóng</button>
+  </div>
+  <div class="drawer-body">
+    <div>
+      <div class="form-row">
+        <input id="scanIp" class="field" placeholder="IP / Broadcast (tùy chọn)">
+        <button class="btn btn-teal btn-sm" onclick="scanDevs()">Quét</button>
+      </div>
+      <div id="scanList"></div>
+    </div>
+  </div>
+</aside>
+
+<aside id="manageDrawer" class="drawer" aria-label="Nhà và Phòng">
+  <div class="drawer-head">
+    <span class="drawer-title">Nhà &amp; Phòng</span>
+    <button class="btn-subtle" onclick="closeOverlays()">Đóng</button>
+  </div>
+  <div class="drawer-body">
+    <div>
+      <h3 class="sec-title">Căn nhà</h3>
+      <div class="form-row">
+        <input id="houseName" class="field" placeholder="Tên căn nhà">
+        <button class="btn btn-teal btn-sm" onclick="addHouse()">Thêm</button>
+      </div>
+      <div id="houseList"></div>
+    </div>
+    <div>
+      <h3 class="sec-title">Phòng</h3>
+      <div class="form-row">
+        <select id="roomHouseSel" class="field"></select>
+        <input id="roomName" class="field" placeholder="Tên phòng">
+        <button class="btn btn-teal btn-sm" onclick="addRoom()">Thêm</button>
+      </div>
+      <div id="roomList"></div>
+    </div>
+  </div>
+</aside>
+
+<div id="passModal" class="modal" role="dialog" aria-modal="true" aria-label="Đổi mật khẩu">
+  <div class="drawer-head">
+    <div class="head-title-wrap">
+      <span class="drawer-title">Đổi mật khẩu</span>
+      <span class="mono-tag" id="passModalDev"></span>
+    </div>
+    <button class="btn-subtle" onclick="closeOverlays()">Đóng</button>
+  </div>
+  <div class="modal-body">
+    <input id="oldPassInput" type="password" class="field" placeholder="Mật khẩu cũ" value="123456">
+    <input id="newPassInput" type="password" class="field" placeholder="Mật khẩu mới">
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-ghost btn-sm" onclick="closeOverlays()">Hủy</button>
+    <button class="btn btn-teal btn-sm" onclick="submitPass()">Lưu mật khẩu</button>
+  </div>
+</div>
+
+<div id="metricsModal" class="modal" role="dialog" aria-modal="true" aria-label="Thống kê thiết bị">
+  <div class="drawer-head">
+    <div class="head-title-wrap">
+      <span class="drawer-title" id="metricsTitle">Thống kê</span>
+      <span class="mono-tag" id="metricsDev"></span>
+    </div>
+    <button class="btn-subtle" onclick="closeOverlays()">Đóng</button>
+  </div>
+  <div class="modal-body" id="metricsBody"></div>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+let S = { app_id: '', houses: [], rooms: [], devices: [] };
+let selectedHouseId = 0;
+let selectedRoomId = 0;
+let passTargetId = '';
+let lastScanDevices = [];
+let toastTimer = null;
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function fmtDur(sec) {
+  sec = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
+}
+
+function showToast(text, isErr) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+async function api(url) {
+  const res = await fetch(url);
+  return await res.json();
+}
+
+function deviceIconSvg(d) {
+  if (d.type === 'LIGHT') {
+    const fill = d.power === 'ON' ? 'currentColor' : 'none';
+    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 18h6"/><path d="M10 22h4"/>
+      <path fill="${fill}" fill-opacity=".22" d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>
+    </svg>`;
+  }
+  if (d.type === 'FAN') {
+    const spinCls = d.power === 'ON' ? ('fan-spin-' + (d.fan_speed || 1)) : '';
+    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <g class="${spinCls}">
+        <path d="M12 12c-1-3-3.5-5-3.5-7a3.5 3.5 0 0 1 7 0c0 2-2.5 4-3.5 7z"/>
+        <path d="M12 12c3 1 5 3.5 7 3.5a3.5 3.5 0 0 1 0 7c-2 0-4-2.5-7-3.5z" transform="rotate(120 12 12)"/>
+        <path d="M12 12c-1-3-3.5-5-3.5-7a3.5 3.5 0 0 1 7 0c0 2-2.5 4-3.5 7z" transform="rotate(240 12 12)"/>
+        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+      </g>
+    </svg>`;
+  }
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="4" width="20" height="9" rx="2"/><path d="M6 9h12"/>
+    <path d="M7 17c0 1.5-1 2.5-1 3"/><path d="M12 17c0 1.5-1 2.5-1 3"/><path d="M17 17c0 1.5-1 2.5-1 3"/>
+  </svg>`;
+}
+
+async function loadHealth() {
+  const pill = document.getElementById('gwPill');
+  const text = document.getElementById('gwText');
+  try {
+    const h = await api('/api/health');
+    if (h && h.ok) {
+      pill.className = 'gw-pill up';
+      text.textContent = 'Online';
+      return;
+    }
+  } catch (_) {}
+  pill.className = 'gw-pill';
+  text.textContent = 'Offline';
+}
+
+function isEditingInsideGrid() {
+  const ae = document.activeElement;
+  if (!ae) return false;
+  const grid = document.getElementById('devGrid');
+  return grid.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT');
+}
+
+async function loadState(force) {
+  try {
+    const [nextState] = await Promise.all([api('/api/state'), loadHealth()]);
+    S = nextState;
+    if (!selectedHouseId && S.houses.length > 0) {
+      selectedHouseId = S.houses[0].house_id;
+    } else if (selectedHouseId && !S.houses.some(h => h.house_id === selectedHouseId)) {
+      selectedHouseId = S.houses.length > 0 ? S.houses[0].house_id : 0;
+      selectedRoomId = 0;
+    }
+    renderTopAndManage();
+    if (force || !isEditingInsideGrid()) {
+      renderDevices();
+    }
+    if (document.getElementById('scanDrawer').classList.contains('open') && lastScanDevices.length > 0) {
+      renderScanList();
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function onHouseChange() {
+  selectedHouseId = Number(document.getElementById('houseFilter').value) || 0;
+  selectedRoomId = 0;
+  renderTopAndManage();
+  renderDevices();
+}
+
+function selectRoom(rid) {
+  selectedRoomId = rid;
+  renderTopAndManage();
+  renderDevices();
+}
+
+function getHouseRooms() {
+  if (!selectedHouseId) return S.rooms;
+  return S.rooms.filter(r => r.house_id === selectedHouseId);
+}
+
+function renderTopAndManage() {
+  const hSel = document.getElementById('houseFilter');
+  const mSel = document.getElementById('roomHouseSel');
+  const prevManageHouse = mSel.value;
+
+  const houseOpts = S.houses.map(h =>
+    `<option value="${h.house_id}">${esc(h.name)}</option>`
+  ).join('');
+  hSel.innerHTML = houseOpts || '<option value="0">Chưa có nhà</option>';
+  if (selectedHouseId) hSel.value = String(selectedHouseId);
+
+  mSel.innerHTML = houseOpts || '<option value="0">Chưa có nhà</option>';
+  if (prevManageHouse && S.houses.some(h => String(h.house_id) === prevManageHouse)) {
+    mSel.value = prevManageHouse;
+  }
+
+  const houseRooms = getHouseRooms();
+  const roomIdsInHouse = new Set(houseRooms.map(r => r.room_id));
+  const houseDevices = S.devices.filter(d => roomIdsInHouse.has(d.room_id));
+  if (selectedRoomId && !roomIdsInHouse.has(selectedRoomId)) selectedRoomId = 0;
+
+  let tabsHtml = `<button class="room-tab ${selectedRoomId === 0 ? 'active' : ''}" onclick="selectRoom(0)">Tất cả<span class="room-count">${houseDevices.length}</span></button>`;
+  houseRooms.forEach(r => {
+    const cnt = S.devices.filter(d => d.room_id === r.room_id).length;
+    tabsHtml += `<button class="room-tab ${selectedRoomId === r.room_id ? 'active' : ''}" onclick="selectRoom(${r.room_id})">${esc(r.name)}<span class="room-count">${cnt}</span></button>`;
+  });
+  document.getElementById('roomTabs').innerHTML = tabsHtml;
+
+  const totalWatt = houseDevices.reduce((acc, d) => acc + (d.online ? (Number(d.watt) || 0) : 0), 0);
+  const activeCnt = houseDevices.filter(d => d.online && d.power === 'ON').length;
+  const totalWh = houseDevices.reduce((acc, d) => acc + (Number(d.total_wh) || 0), 0);
+
+  document.getElementById('sumWatt').textContent = totalWatt.toFixed(1);
+  document.getElementById('sumActive').textContent = String(activeCnt);
+  document.getElementById('sumTotal').textContent = '/ ' + houseDevices.length;
+  document.getElementById('sumKwh').textContent = (totalWh / 1000).toFixed(4);
+  const pct = Math.min(100, (totalWatt / 2500) * 100);
+  document.getElementById('loadFill').style.width = pct.toFixed(1) + '%';
+
+  document.getElementById('houseList').innerHTML = S.houses.length ? S.houses.map(h => `
+    <div class="list-item">
+      <div class="list-item-main"><div class="list-item-name">${esc(h.name)}</div></div>
+      <button class="btn-danger-ghost" onclick="delHouse(${h.house_id})">Xóa</button>
+    </div>`).join('') : '<div class="metric-label">Trống</div>';
+
+  document.getElementById('roomList').innerHTML = S.rooms.length ? S.rooms.map(r => {
+    const h = S.houses.find(x => x.house_id === r.house_id);
+    return `<div class="list-item">
+      <div class="list-item-main">
+        <div class="list-item-name">${esc(r.name)}</div>
+        <div class="list-item-meta"><span>${esc(h ? h.name : '')}</span></div>
+      </div>
+      <button class="btn-danger-ghost" onclick="delRoom(${r.room_id})">Xóa</button>
+    </div>`;
+  }).join('') : '<div class="metric-label">Trống</div>';
+}
+
+function renderDevices() {
+  const houseRooms = getHouseRooms();
+  const roomIdsInHouse = new Set(houseRooms.map(r => r.room_id));
+  const list = S.devices.filter(d => {
+    if (!roomIdsInHouse.has(d.room_id)) return false;
+    if (selectedRoomId && d.room_id !== selectedRoomId) return false;
+    return true;
+  });
+
+  const grid = document.getElementById('devGrid');
+  if (list.length === 0) {
+    grid.innerHTML = `<div class="empty-stage">
+      <div class="empty-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>
+        </svg>
+      </div>
+      <div class="empty-title">Chưa có thiết bị</div>
+      <button class="btn btn-primary" onclick="openScanDrawer()">Quét thiết bị</button>
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map(d => {
+    const room = S.rooms.find(r => r.room_id === d.room_id);
+    const isOn = d.online && d.power === 'ON';
+    const safeId = esc(d.dev_id);
+
+    let topControl = '';
+    if (!d.authenticated) {
+      topControl = `<span class="status-chip chip-warn">Chưa kết nối</span>`;
+    } else if (!d.online) {
+      topControl = `<span class="status-chip chip-off">Offline</span>`;
+    } else {
+      const nextPower = isOn ? 'OFF' : 'ON';
+      topControl = `<button class="switch ${isOn ? 'on' : ''}" role="switch" aria-checked="${isOn}" aria-label="Bật tắt ${esc(d.name)}" onclick="sendCmd('${safeId}','SET_POWER|${nextPower}')"></button>`;
+    }
+
+    let bodyHtml = '';
+    if (!d.authenticated) {
+      bodyHtml = `<div class="auth-form">
+        <input type="password" id="pw_${safeId}" class="field" placeholder="Mật khẩu" value="123456">
+        <button class="btn btn-teal btn-sm" onclick="authDev('${safeId}')">Kết nối</button>
+      </div>`;
+    } else {
+      bodyHtml = `<div class="dev-stats">
+        <div><div class="ds-k">Công suất</div><div class="ds-v">${Number(d.watt).toFixed(1)} W</div></div>
+        <div><div class="ds-k">Tiêu thụ</div><div class="ds-v">${Number(d.total_wh).toFixed(3)} Wh</div></div>
+        <div><div class="ds-k">Hôm nay</div><div class="ds-v">${fmtDur(d.day_sec)}</div></div>
+      </div>`;
+
+      if (d.type === 'FAN') {
+        bodyHtml += `<div class="ctrl-row">
+          <div class="seg">
+            <button class="${d.fan_speed === 1 ? 'active' : ''}" onclick="sendCmd('${safeId}','SET_FAN|1')">Mức 1</button>
+            <button class="${d.fan_speed === 2 ? 'active' : ''}" onclick="sendCmd('${safeId}','SET_FAN|2')">Mức 2</button>
+            <button class="${d.fan_speed === 3 ? 'active' : ''}" onclick="sendCmd('${safeId}','SET_FAN|3')">Mức 3</button>
+          </div>
+        </div>`;
+      } else if (d.type === 'AC') {
+        const temp = Number(d.ac_temp) || 24;
+        const mode = d.ac_mode || 'COOL';
+        const tDown = Math.max(18, temp - 1);
+        const tUp = Math.min(30, temp + 1);
+        bodyHtml += `<div class="ctrl-row">
+          <div class="seg">
+            <button class="${mode === 'COOL' ? 'active' : ''}" onclick="sendCmd('${safeId}','SET_AC|COOL|${temp}')">COOL</button>
+            <button class="${mode === 'HEAT' ? 'active' : ''}" onclick="sendCmd('${safeId}','SET_AC|HEAT|${temp}')">HEAT</button>
+            <button class="${mode === 'DRY' ? 'active' : ''}" onclick="sendCmd('${safeId}','SET_AC|DRY|${temp}')">DRY</button>
+          </div>
+          <div class="stepper">
+            <button aria-label="Giảm nhiệt độ" onclick="sendCmd('${safeId}','SET_AC|${mode}|${tDown}')">-</button>
+            <span class="stepper-val">${temp}&deg;C</span>
+            <button aria-label="Tăng nhiệt độ" onclick="sendCmd('${safeId}','SET_AC|${mode}|${tUp}')">+</button>
+          </div>
+        </div>`;
+      }
+
+      if (d.timer_rem > 0) {
+        const actLabel = d.timer_act === 'ON' ? 'Bật' : 'Tắt';
+        bodyHtml += `<div class="timer-active-bar">
+          <span>Hẹn ${actLabel} sau ${d.timer_rem}s</span>
+          <button class="btn-subtle" onclick="sendCmd('${safeId}','SET_TIMER|0|OFF')">Hủy</button>
+        </div>`;
+      } else {
+        bodyHtml += `<div class="timer-form">
+          <input id="tm_${safeId}" type="number" min="1" max="86400" class="field" placeholder="Giây">
+          <select id="tma_${safeId}" class="field"><option value="OFF">Tắt</option><option value="ON">Bật</option></select>
+          <button class="btn btn-ghost btn-sm" onclick="setTimer('${safeId}')">Hẹn giờ</button>
+        </div>`;
+      }
+    }
+
+    const metricsBtn = d.authenticated
+      ? `<button class="btn-subtle" onclick="openMetrics('${safeId}','${esc(d.name)}')">Thống kê</button>`
+      : '';
+    const passBtn = d.authenticated
+      ? `<button class="btn-subtle" onclick="openPassModal('${safeId}','${esc(d.name)}')">Đổi MK</button>`
+      : '';
+
+    return `<article class="dev-card ${isOn ? 'is-on' : ''}">
+      <div class="dev-head">
+        <div class="dev-ident">
+          <div class="dev-icon type-${esc(d.type)}">${deviceIconSvg(d)}</div>
+          <div style="min-width:0">
+            <div class="dev-title">${esc(d.name)}</div>
+            <div class="dev-sub">
+              <span>${esc(room ? room.name : '')}</span>
+              <span class="mono-tag">${esc(d.ip)}:${d.tcp_port}</span>
+            </div>
+          </div>
+        </div>
+        ${topControl}
+      </div>
+      ${bodyHtml}
+      <div class="dev-foot">
+        <div class="foot-left">${metricsBtn}${passBtn}</div>
+        <button class="btn-danger-ghost" onclick="delDev('${safeId}')">Xóa</button>
+      </div>
+    </article>`;
+  }).join('');
+}
+
+function openDrawer(id) {
+  closeOverlays();
+  document.getElementById('backdrop').classList.add('open');
+  document.getElementById(id).classList.add('open');
+}
+
+function openScanDrawer() {
+  openDrawer('scanDrawer');
+  scanDevs();
+}
+
+function openPassModal(devId, devName) {
+  closeOverlays();
+  passTargetId = devId;
+  document.getElementById('passModalDev').textContent = devName;
+  document.getElementById('oldPassInput').value = '123456';
+  document.getElementById('newPassInput').value = '';
+  document.getElementById('backdrop').classList.add('open');
+  document.getElementById('passModal').classList.add('open');
+  setTimeout(() => document.getElementById('newPassInput').focus(), 60);
+}
+
+async function openMetrics(devId, devName) {
+  closeOverlays();
+  document.getElementById('metricsTitle').textContent = devName;
+  document.getElementById('metricsDev').textContent = devId;
+  document.getElementById('metricsBody').innerHTML = '<div class="metric-label">Đang tải...</div>';
+  document.getElementById('backdrop').classList.add('open');
+  document.getElementById('metricsModal').classList.add('open');
+  try {
+    const m = await api('/api/device/metrics?dev_id=' + encodeURIComponent(devId));
+    if (!m.ok) {
+      document.getElementById('metricsBody').innerHTML = `<div class="metric-label">${esc(m.msg || 'Không lấy được dữ liệu')}</div>`;
+      return;
+    }
+    document.getElementById('metricsBody').innerHTML = `<div class="metrics-grid">
+      <div class="m-cell"><div class="ds-k">Tổng kết nối</div><div class="ds-v">${m.total_connections}</div></div>
+      <div class="m-cell"><div class="ds-k">Đang kết nối</div><div class="ds-v">${m.active_connections}</div></div>
+      <div class="m-cell"><div class="ds-k">Kết nối cao điểm</div><div class="ds-v">${m.peak_connections}</div></div>
+      <div class="m-cell"><div class="ds-k">Tổng request</div><div class="ds-v">${m.total_requests}</div></div>
+      <div class="m-cell"><div class="ds-k">Từ chối</div><div class="ds-v">${m.rejected_connections}</div></div>
+      <div class="m-cell"><div class="ds-k">Uptime</div><div class="ds-v">${fmtDur(m.uptime_sec)}</div></div>
+    </div>`;
+  } catch (_) {
+    document.getElementById('metricsBody').innerHTML = '<div class="metric-label">Lỗi kết nối</div>';
+  }
+}
+
+function closeOverlays() {
+  document.getElementById('backdrop').classList.remove('open');
+  document.querySelectorAll('.drawer,.modal').forEach(el => el.classList.remove('open'));
+}
+
+async function scanDevs() {
+  const ip = document.getElementById('scanIp').value.trim();
+  const box = document.getElementById('scanList');
+  box.innerHTML = '<div class="metric-label">Đang quét...</div>';
+  try {
+    const res = await api('/api/scan?ip=' + encodeURIComponent(ip));
+    lastScanDevices = res.devices || [];
+    renderScanList();
+  } catch (_) {
+    box.innerHTML = '<div class="metric-label">Quét thất bại</div>';
+  }
+}
+
+function renderScanList() {
+  const box = document.getElementById('scanList');
+  if (!lastScanDevices.length) {
+    box.innerHTML = '<div class="metric-label">Không tìm thấy thiết bị</div>';
+    return;
+  }
+  const rOpts = S.rooms.map(r => {
+    const h = S.houses.find(x => x.house_id === r.house_id);
+    return `<option value="${r.room_id}">${esc(r.name)}${h ? ' (' + esc(h.name) + ')' : ''}</option>`;
+  }).join('');
+
+  box.innerHTML = lastScanDevices.map(d => {
+    const exists = S.devices.some(x => x.dev_id.toLowerCase() === d.dev_id.toLowerCase());
+    const sid = esc(d.dev_id);
+    return `<div class="scan-card">
+      <div class="scan-head">
+        <div>
+          <div class="list-item-name">${esc(d.name)}</div>
+          <div class="list-item-meta"><span>${sid}</span><span>${esc(d.ip)}:${d.tcp_port}</span></div>
+        </div>
+        <span class="type-badge">${esc(d.type)}</span>
+      </div>
+      <div class="scan-add">
+        <select id="sr_${sid}" class="field">${rOpts}</select>
+        ${exists
+          ? '<button class="btn btn-ghost btn-sm" disabled>Đã thêm</button>'
+          : `<button class="btn btn-teal btn-sm" onclick="addDevToRoom('${sid}','${esc(d.type)}','${esc(d.name)}','${esc(d.ip)}',${d.tcp_port})">Thêm</button>`}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function addHouse() {
+  const inp = document.getElementById('houseName');
+  const name = inp.value.trim();
+  if (!name) return;
+  await api('/api/house/add?name=' + encodeURIComponent(name));
+  inp.value = '';
+  showToast('Đã thêm nhà');
+  loadState(true);
+}
+
+async function delHouse(id) {
+  await api('/api/house/delete?id=' + id);
+  showToast('Đã xóa nhà');
+  loadState(true);
+}
+
+async function addRoom() {
+  const hid = document.getElementById('roomHouseSel').value;
+  const inp = document.getElementById('roomName');
+  const name = inp.value.trim();
+  if (!hid || !name) return;
+  await api(`/api/room/add?house_id=${hid}&name=${encodeURIComponent(name)}`);
+  inp.value = '';
+  showToast('Đã thêm phòng');
+  loadState(true);
+}
+
+async function delRoom(id) {
+  await api('/api/room/delete?id=' + id);
+  showToast('Đã xóa phòng');
+  loadState(true);
+}
+
+async function addDevToRoom(id, type, name, ip, port) {
+  const sel = document.getElementById('sr_' + id);
+  const rid = sel ? sel.value : '';
+  if (!rid) { showToast('Tạo phòng trước khi thêm thiết bị', true); return; }
+  const r = await api(`/api/device/add?room_id=${rid}&dev_id=${encodeURIComponent(id)}&type=${encodeURIComponent(type)}&name=${encodeURIComponent(name)}&ip=${encodeURIComponent(ip)}&port=${port}`);
+  showToast(r.ok ? 'Đã thêm thiết bị' : (r.msg || 'Không thể thêm thiết bị'), !r.ok);
+  loadState(true);
+}
+
+async function delDev(id) {
+  await api('/api/device/delete?dev_id=' + encodeURIComponent(id));
+  showToast('Đã xóa thiết bị');
+  loadState(true);
+}
+
+async function authDev(id) {
+  const pw = document.getElementById('pw_' + id).value;
+  const r = await api(`/api/device/auth?dev_id=${encodeURIComponent(id)}&pass=${encodeURIComponent(pw)}`);
+  showToast(r.ok ? 'Đã kết nối thiết bị' : (r.msg || 'Xác thực thất bại'), !r.ok);
+  loadState(true);
+}
+
+async function sendCmd(id, cmd) {
+  const r = await api(`/api/device/cmd?dev_id=${encodeURIComponent(id)}&cmd=${encodeURIComponent(cmd)}`);
+  if (!r.ok) showToast(r.msg || 'Lệnh thất bại', true);
+  loadState(true);
+}
+
+function setTimer(id) {
+  const s = Number(document.getElementById('tm_' + id).value);
+  if (!s || s < 1) { showToast('Nhập số giây hợp lệ', true); return; }
+  const act = document.getElementById('tma_' + id).value;
+  sendCmd(id, `SET_TIMER|${s}|${act}`);
+}
+
+async function submitPass() {
+  const oldP = document.getElementById('oldPassInput').value;
+  const newP = document.getElementById('newPassInput').value;
+  if (!oldP || !newP) { showToast('Nhập đủ mật khẩu cũ và mới', true); return; }
+  const r = await api(`/api/device/passwd?dev_id=${encodeURIComponent(passTargetId)}&old_pass=${encodeURIComponent(oldP)}&new_pass=${encodeURIComponent(newP)}`);
+  showToast(r.ok ? 'Đã đổi mật khẩu' : (r.msg || 'Đổi mật khẩu thất bại'), !r.ok);
+  if (r.ok) closeOverlays();
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeOverlays(); });
+loadState(true);
+setInterval(() => loadState(false), 3000);
+</script>
+</body>
+</html>

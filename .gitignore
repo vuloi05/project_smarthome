@@ -7,3 +7,4 @@ esp32_firmware/.vscode/
 *.gcda
 *.gcno
 *.gcov
+skills/
